@@ -45,8 +45,8 @@ A draft that fails goes back to the model with the problems, up to 3 times. The 
 
 ## Branches and releases
 
-- `next` is the default branch. Every PR goes into `next`, squash merged, and gets a Vercel preview.
-- `main` is production. Nobody pushes or merges into it. To release, run **Promote next to main** from the Actions tab. It fast-forwards `main` to `next`, and Vercel deploys `main` to [lgtmdev.com](https://www.lgtmdev.com).
+- `staging` is the default branch. Every PR goes into `staging`, squash merged, and gets a Vercel preview.
+- `main` is production. Nobody pushes or merges into it. To release, run **Promote staging to main** from the Actions tab. It fast-forwards `main` to `staging`, and Vercel deploys `main` to [lgtmdev.com](https://www.lgtmdev.com).
 
 ## Stack
 
