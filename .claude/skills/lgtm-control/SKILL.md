@@ -35,7 +35,7 @@ Two parts, used together:
 
 ## Triage with PostHog
 
-Deployed server logs go to PostHog Logs (service `lgtm`, OTLP through `@vercel/otel`, flushed per line with `waitUntil`). Player events are in PostHog too. The repo's `.mcp.json` adds the PostHog MCP (`https://mcp.posthog.com/mcp`, OAuth on first use through `/mcp`).
+Deployed server logs go to PostHog Logs (service `lgtm`, OTLP through `@vercel/otel`, flushed per line with `waitUntil`). Player events are in PostHog too. The PostHog MCP is set up per person at local scope, not in the repo: `claude mcp add --transport http posthog https://mcp.posthog.com/mcp -s local`, then `/mcp` to sign in. Without it, use the PostHog web app.
 
 1. Learn the schema: list log attributes and the values of `service.name`.
 2. Count first, so the query is a sane size: errors and warnings for `service.name = lgtm` over the window.

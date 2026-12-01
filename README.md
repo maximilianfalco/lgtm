@@ -65,6 +65,6 @@ Next.js 15 (App Router), React 19, Tailwind 4, Postgres with Prisma 7, the Verce
 | `round` | Plays a case over the leaderboard API, plus the calls a cheater would try |
 | `dbtest` | Runs the store tests on a throwaway Postgres and checks row level security |
 
-Deployed server logs go to PostHog Logs, and `.mcp.json` adds the PostHog MCP so an agent can query them (`/mcp` to sign in).
+Deployed server logs go to PostHog Logs. To query them from Claude Code, add the PostHog MCP for yourself: `claude mcp add --transport http posthog https://mcp.posthog.com/mcp -s local`, then `/mcp` to sign in.
 
 `.claude/skills/lgtm-control/references/feature-map.md` lists every surface, where its code lives, and how to verify it.
