@@ -1,5 +1,7 @@
 'use client';
 
+import { caseProps, type Event } from '@/analytics/events';
+import { track } from '@/analytics/track';
 import Link from 'next/link';
 import { Suspense, use, useState } from 'react';
 import { elapsedMs, formatTime, leadCostMs, shareText, type Game } from '@/game/game';
@@ -61,7 +63,7 @@ export function Reveal({ puzzle, kind, game }: { puzzle: Puzzle; kind: Kind; gam
         </div>
         <div className="space-y-3">
           <Result puzzle={puzzle} kind={kind} game={game} time={time} />
-          <ShareButton text={shareText(puzzle, game)} />
+          <ShareButton text={shareText(puzzle, game)} event={['case_shared', caseProps(puzzle, kind)]} />
           {kind === 'daily' && (
             <Suspense fallback={<div className="h-[54px] rounded-lg border border-line bg-surface" />}>
               <PercentileRow date={puzzle.date} solved={solved} />
@@ -160,12 +162,13 @@ function Result({ puzzle, kind, game, time }: { puzzle: Puzzle; kind: Kind; game
   );
 }
 
-function ShareButton({ text }: { text: string }) {
+function ShareButton({ text, event }: { text: string; event: Event }) {
   const [copied, setCopied] = useState(false);
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
+      track(event);
     } catch {
       setCopied(false);
     }
