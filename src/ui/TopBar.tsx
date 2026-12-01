@@ -5,6 +5,7 @@ import { useState } from 'react';
 import type { Difficulty } from '@/game/game';
 import { savedStreaks, updateSettings } from '@/storage/save';
 import { updateSave, useSave } from '@/storage/useSave';
+import { REPO_URL } from '@/links';
 import { Logo } from './bits';
 import { useHydrated } from './hooks';
 import { Icon } from './icons';
@@ -44,7 +45,13 @@ export function TopBar({ today, active, autoHowTo }: { today: TodayMeta | null; 
         <Logo />
         {today && (
           <>
-            <span className="whitespace-nowrap rounded-sm border border-line bg-surface-sunk px-2 py-0.5 font-mono text-xs">case #{today.number}</span>
+            <Link
+              href="/case"
+              aria-label={`Today's case, #${today.number}`}
+              className="whitespace-nowrap rounded-sm border border-line bg-surface-sunk px-2 py-0.5 font-mono text-xs hover:border-ink-faint hover:text-ink"
+            >
+              case #{today.number}
+            </Link>
             <span className="flex items-end gap-[2px] max-md:hidden" aria-label={`${today.difficulty} difficulty`}>
               {[0, 1, 2, 3, 4].map(i => (
                 <span key={i} className={`w-[3px] rounded-[1px] ${i < BARS[today.difficulty] ? 'bg-ink' : 'bg-line'}`} style={{ height: 6 + i * 2 }} />
@@ -73,6 +80,9 @@ export function TopBar({ today, active, autoHowTo }: { today: TodayMeta | null; 
             <span className="max-lg:hidden">Archive</span>
           </Link>
           {button('settings', 'sliders', 'Settings')}
+          <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={navItem(false)} aria-label="lgtm on GitHub (opens in a new tab)">
+            <Icon name="github" />
+          </a>
         </nav>
       </header>
       {shown === 'how' && <HowToPlay onClose={close} />}
