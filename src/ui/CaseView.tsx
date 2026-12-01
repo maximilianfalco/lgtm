@@ -306,6 +306,8 @@ type PickerProps = {
 };
 
 function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: PickerProps) {
+  // The button stays tappable without a charge, so a tap says what is missing instead of doing nothing.
+  const [needsCharge, setNeedsCharge] = useState(false);
   const where = floating
     ? 'max-md:fixed max-md:inset-x-0 max-md:bottom-0 max-md:rounded-b-none md:absolute md:right-4 md:top-full md:mt-1 md:w-[330px] z-20 rounded-lg border border-ink bg-surface p-4 shadow-[0_4px_0_var(--color-ink)] font-sans'
     : 'font-sans';
@@ -343,9 +345,14 @@ function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: 
           </button>
         ))}
       </div>
-      <Button tone="primary" className="mt-3 w-full" disabled={!reason} onClick={onAccuse}>
+      <Button tone={reason ? 'primary' : 'secondary'} className="mt-3 w-full" onClick={() => (reason ? onAccuse() : setNeedsCharge(true))}>
         Accuse line {line}
       </Button>
+      {needsCharge && !reason && (
+        <p role="alert" className="mt-2 text-center text-sm font-semibold text-remove">
+          Pick a charge first.
+        </p>
+      )}
     </div>
   );
 }
