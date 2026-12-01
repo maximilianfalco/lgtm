@@ -33,6 +33,26 @@ Two parts, used together:
 
 `pages` and `round` without `--url` start and stop their own scratch server. `.claude/skills/lgtm-control/scripts/lgtm-dev` runs the CLI from any folder.
 
+## Triage with PostHog
+
+Deployed server logs go to PostHog Logs (service `lgtm`, OTLP through `@vercel/otel`, flushed per line with `waitUntil`). Player events are in PostHog too. The PostHog MCP is set up per person at local scope, not in the repo: `claude mcp add --transport http posthog https://mcp.posthog.com/mcp -s local`, then `/mcp` to sign in. Without it, use the PostHog web app.
+
+1. Learn the schema: list log attributes and the values of `service.name`.
+2. Count first, so the query is a sane size: errors and warnings for `service.name = lgtm` over the window.
+3. Query, then find the line in code. Every log message is a fixed string, so grep it.
+
+| Message | Level | Where |
+|---|---|---|
+| `case opened`, `result recorded`, `stats read` | info, debug | `src/app/api/cases/` |
+| `open rejected`, `result rejected` | warn | `src/app/api/cases/` (status and error attributes say why) |
+| `drafting puzzle`, `draft rejected`, `puzzle proven` | info, warn | `scripts/make-puzzle/` |
+| `daily puzzle failed`, `regenerate failed`, `make-puzzle failed` | error | daily job, dev regenerate, CLI |
+| `proof ran in sandbox` | info | `scripts/proof/sandbox.ts`: sandbox name, snapshot, exitCode, ms, and the last 2 KB of the test output |
+| `sandbox cleanup failed` | warn | `scripts/proof/sandbox.ts`: the sandbox name, so it can be deleted by hand |
+| `daily cases job finished` | info | `src/app/api/jobs/daily-cases/route.ts`: schedule, executionId, days made and failed |
+
+Local dev sends nothing: there is no `NEXT_PUBLIC_POSTHOG_KEY` locally. To see the OTLP payload, build with `NEXT_PUBLIC_POSTHOG_HOST` pointed at a local receiver.
+
 ## Gotchas
 
 - **Never assume `localhost:3000` is lgtm.** Another app often holds it. Use the scratch server, or check `env` first.
