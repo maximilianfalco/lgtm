@@ -9,6 +9,7 @@ const OUTPUT_BYTES = 65_536;
 export const cappedCommand = (command: string[]) => ['bash', '-c', `set -o pipefail; "$@" 2>&1 | head -c ${OUTPUT_BYTES}`, 'capped', ...command];
 
 const CLEANUP_MS = 20_000;
+const LOGGED_OUTPUT_CHARS = 2000;
 
 const ignoringGone = async (step: () => Promise<unknown>) => {
   try {
@@ -21,9 +22,14 @@ const ignoringGone = async (step: () => Promise<unknown>) => {
 export async function dispose(sandbox: Sandbox) {
   const signal = AbortSignal.timeout(CLEANUP_MS);
   try {
-    await ignoringGone(() => sandbox.stop({ signal }));
-  } finally {
-    await ignoringGone(() => sandbox.delete({ signal }));
+    try {
+      await ignoringGone(() => sandbox.stop({ signal }));
+    } finally {
+      await ignoringGone(() => sandbox.delete({ signal }));
+    }
+  } catch (error) {
+    log.warn({ sandbox: sandbox.name, err: error }, 'sandbox cleanup failed');
+    throw error;
   }
 }
 
@@ -42,8 +48,12 @@ export const sandboxRunner: TestRunner = async ({ files, command }, signal) => {
     await sandbox.writeFiles(Object.entries(files).map(([name, text]) => ({ path: `${SANDBOX_DIR}/${name}`, content: Buffer.from(text) })), { signal });
     const [cmd, ...args] = cappedCommand(command);
     const result = await sandbox.runCommand({ cmd, args, cwd: SANDBOX_DIR, signal });
-    log.info({ sandbox: sandbox.name, snapshot: snapshot.snapshotId, exitCode: result.exitCode, ms: Date.now() - started }, 'proof ran in sandbox');
-    return result.exitCode === 0 ? { pass: true } : { pass: false, output: await result.stdout({ signal }) };
+    const output = await result.stdout({ signal });
+    log.info(
+      { sandbox: sandbox.name, snapshot: snapshot.snapshotId, exitCode: result.exitCode, ms: Date.now() - started, output: output.slice(-LOGGED_OUTPUT_CHARS) },
+      'proof ran in sandbox',
+    );
+    return result.exitCode === 0 ? { pass: true } : { pass: false, output };
   } finally {
     await dispose(sandbox);
   }

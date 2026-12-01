@@ -47,6 +47,9 @@ Deployed server logs go to PostHog Logs (service `lgtm`, OTLP through `@vercel/o
 | `open rejected`, `result rejected` | warn | `src/app/api/cases/` (status and error attributes say why) |
 | `drafting puzzle`, `draft rejected`, `puzzle proven` | info, warn | `scripts/make-puzzle/` |
 | `daily puzzle failed`, `regenerate failed`, `make-puzzle failed` | error | daily job, dev regenerate, CLI |
+| `proof ran in sandbox` | info | `scripts/proof/sandbox.ts`: sandbox name, snapshot, exitCode, ms, and the last 2 KB of the test output |
+| `sandbox cleanup failed` | warn | `scripts/proof/sandbox.ts`: the sandbox name, so it can be deleted by hand |
+| `daily cases job finished` | info | `src/app/api/jobs/daily-cases/route.ts`: schedule, executionId, days made and failed |
 
 Local dev sends nothing: there is no `NEXT_PUBLIC_POSTHOG_KEY` locally. To see the OTLP payload, build with `NEXT_PUBLIC_POSTHOG_HOST` pointed at a local receiver.
 

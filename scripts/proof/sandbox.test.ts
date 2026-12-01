@@ -23,6 +23,7 @@ vi.mock('@vercel/sandbox', () => ({
 }));
 
 const { dispose, sandboxRunner } = await import('./sandbox');
+const { log } = await import('../../src/log/log');
 const job = { files: { 'code.ts': 'x' }, command: ['npx', 'vitest'] as [string, ...string[]] };
 
 afterEach(() => {
@@ -50,6 +51,26 @@ describe('sandboxRunner', () => {
     deadline.abort(new Error('out of time'));
     await expect(run).rejects.toThrow('out of time');
     expect(fake.remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe('sandbox logs', () => {
+  test('each run logs the sandbox, its exit code and the end of its test output', async () => {
+    const info = vi.spyOn(log, 'info');
+    fake.stdout.mockResolvedValue(`${'x'.repeat(5000)}AssertionError: expected 7 to be 10`);
+    await sandboxRunner(job);
+    const [fields, message] = info.mock.calls.find(([, m]) => m === 'proof ran in sandbox') ?? [];
+    expect(message).toBe('proof ran in sandbox');
+    expect(fields).toMatchObject({ sandbox: 'fake', exitCode: 1 });
+    expect((fields as { output: string }).output).toHaveLength(2000);
+    expect((fields as { output: string }).output.endsWith('AssertionError: expected 7 to be 10')).toBe(true);
+  });
+
+  test('a failed cleanup is logged as a warning with the sandbox name', async () => {
+    const warn = vi.spyOn(log, 'warn');
+    fake.stop.mockRejectedValue(new Error('stop failed'));
+    await expect(dispose({ name: 'fake', stop: fake.stop, delete: fake.remove } as never)).rejects.toThrow('stop failed');
+    expect(warn).toHaveBeenCalledWith(expect.objectContaining({ sandbox: 'fake', err: expect.any(Error) }), 'sandbox cleanup failed');
   });
 });
 
