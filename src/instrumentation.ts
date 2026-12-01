@@ -8,6 +8,10 @@ export async function register() {
     import('@opentelemetry/sdk-logs'),
     import('@opentelemetry/exporter-logs-otlp-http'),
   ]);
-  registerOTel({ serviceName: 'lgtm', logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter(exportTo) })] });
+  registerOTel({
+    serviceName: 'lgtm',
+    spanProcessors: [],
+    logRecordProcessors: [new BatchLogRecordProcessor({ exporter: new OTLPLogExporter(exportTo) })],
+  });
   reportExportErrors();
 }
