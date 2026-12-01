@@ -62,6 +62,7 @@ Shown once a case is solved or missed.
 | Reveal | Solve or miss a case | The reviewer comment, "The fix" diff, "Your result" with tries and leads, and links to the leaderboard and the archive | `src/ui/Reveal.tsx` | built | `npm test src/game/game.test.ts` |
 | Proof | "Proof" on the reveal (collapsed) | The test, then "FAIL on the PR" with the saved failure line and "PASS on the fix". Never shown during play. No code runs in the browser | `src/ui/Reveal.tsx` | built | `npm run lgtm-dev -- puzzle <date>` |
 | Share card | "Share" on the reveal | Copies `lgtm #N (ts, difficulty)`, the try squares with the charge mark, and the time with any leads. The button says "Copied" | `src/ui/Reveal.tsx`, `src/game/game.ts` | built | `npm test src/game/game.test.ts` |
+| Web analytics | Vercel dashboard > Analytics | `<Analytics />` from `@vercel/analytics/next` in the root layout sends page views from deployed sites only, no cookies. Installed with `--legacy-peer-deps`: its optional SvelteKit peer wants Vite 8, vitest pins Vite 7. A plain `npm install` and `npm ci` work from the lockfile | `src/app/layout.tsx` | built | open a deployed page, then the network tab shows `/_vercel/insights/view` |
 | Streaks | Flame in the top bar, Stats modal | A daily streak (days with an accusation) and a win streak (days with a solve), worked out from the saved daily games. Today unplayed breaks neither. Replays never count | `src/game/streaks.ts`, `src/storage/save.ts` | built | `npm test src/game/streaks.test.ts` |
 
 ## Top bar and modals
