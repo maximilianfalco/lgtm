@@ -1,0 +1,40 @@
+import { describe, expect, test, vi } from 'vitest';
+import type { Puzzle } from '../../src/puzzle/puzzle';
+import { MemoryPuzzles } from '../../src/puzzle/store';
+import type { Draft } from './make';
+import { makeAndSave } from './save';
+
+const draft: Draft = {
+  title: 'Double the score bonus',
+  description: 'Bonus should be twice the score.',
+  file: 'src/bonus.ts',
+  before: 'export const bonus = (score: number) => score;\n',
+  after: 'export const bonus = (score: number) => score + 2;\n',
+  fixed: 'export const bonus = (score: number) => score * 2;\n',
+  test: "import { expect, test } from 'vitest';\nimport { bonus } from './code';\ntest('doubles', () => expect(bonus(5)).toBe(10));\n",
+  answer: { line: 1, reason: 'bug' },
+  comment: 'this adds 2 instead of doubling.',
+  leads: ['Read the PR title, then read the return.', 'What should bonus(5) be?'],
+};
+const yesterday = { date: '2026-12-01', number: 44, title: 'Add pagination helper' } as Puzzle;
+
+describe('makeAndSave', { timeout: 60_000 }, () => {
+  test('saves the proven puzzle in the store, numbered after the last one', async () => {
+    const store = new MemoryPuzzles([yesterday]);
+    await makeAndSave('2026-12-02', { store, drafter: async () => draft });
+    expect(await store.forDate('2026-12-02')).toMatchObject({ number: 45, title: 'Double the score bonus' });
+  });
+
+  test('tells the model the recent titles from the store', async () => {
+    const drafter = vi.fn(async (_prompt: string) => draft);
+    await makeAndSave('2026-12-02', { store: new MemoryPuzzles([yesterday]), drafter });
+    expect(drafter.mock.calls[0][0]).toContain('- Add pagination helper');
+  });
+
+  test('refuses a day that has a case unless replace is set', async () => {
+    const store = new MemoryPuzzles([yesterday]);
+    await expect(makeAndSave('2026-12-01', { store, drafter: async () => draft })).rejects.toThrow('already exists');
+    await makeAndSave('2026-12-01', { store, drafter: async () => draft, replace: true });
+    expect(await store.forDate('2026-12-01')).toMatchObject({ number: 44, title: 'Double the score bonus' });
+  });
+});

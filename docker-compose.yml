@@ -1,0 +1,19 @@
+# Local Postgres for dev. npm run dev starts it, and the data stays in the lgtm-db volume.
+name: lgtm
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: lgtm
+      POSTGRES_DB: lgtm
+    ports:
+      - "5442:5432"
+    volumes:
+      - lgtm-db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-d", "lgtm"]
+      interval: 1s
+      retries: 30
+volumes:
+  lgtm-db:

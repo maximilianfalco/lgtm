@@ -1,0 +1,25 @@
+{
+  "title": "Add shipping charge calculation",
+  "description": "Add a helper that calculates standard shipping, with free shipping on orders of $50 or more.",
+  "file": "src/code.ts",
+  "before": "export interface CartItem {\n  unitPriceCents: number;\n  quantity: number;\n}\n\nexport function subtotalCents(items: readonly CartItem[]): number {\n  return items.reduce(\n    (total, item) => total + item.unitPriceCents * item.quantity,\n    0,\n  );\n}\n",
+  "after": "export interface CartItem {\n  unitPriceCents: number;\n  quantity: number;\n}\n\nexport function subtotalCents(items: readonly CartItem[]): number {\n  return items.reduce(\n    (total, item) => total + item.unitPriceCents * item.quantity,\n    0,\n  );\n}\n\nexport const FREE_SHIPPING_THRESHOLD_CENTS = 5_000;\nexport const STANDARD_SHIPPING_CENTS = 600;\n\n/**\n * Returns the shipping charge. Orders of $50 or more ship free.\n */\nexport function shippingChargeCents(\n  items: readonly CartItem[],\n): number {\n  const subtotal = subtotalCents(items);\n  if (subtotal > FREE_SHIPPING_THRESHOLD_CENTS) {\n    return 0;\n  }\n  return STANDARD_SHIPPING_CENTS;\n}\n",
+  "fixed": "export interface CartItem {\n  unitPriceCents: number;\n  quantity: number;\n}\n\nexport function subtotalCents(items: readonly CartItem[]): number {\n  return items.reduce(\n    (total, item) => total + item.unitPriceCents * item.quantity,\n    0,\n  );\n}\n\nexport const FREE_SHIPPING_THRESHOLD_CENTS = 5_000;\nexport const STANDARD_SHIPPING_CENTS = 600;\n\n/**\n * Returns the shipping charge. Orders of $50 or more ship free.\n */\nexport function shippingChargeCents(\n  items: readonly CartItem[],\n): number {\n  const subtotal = subtotalCents(items);\n  if (subtotal >= FREE_SHIPPING_THRESHOLD_CENTS) {\n    return 0;\n  }\n  return STANDARD_SHIPPING_CENTS;\n}\n",
+  "test": "import { expect, test } from 'vitest';\nimport { shippingChargeCents } from './code';\n\ntest('shipping is free at the threshold', () => {\n  expect(shippingChargeCents([{ unitPriceCents: 5_000, quantity: 1 }])).toBe(0);\n});\n",
+  "answer": {
+    "line": 23,
+    "reason": "bug"
+  },
+  "comment": "Could we include the threshold itself? Orders of exactly $50 should also ship free.",
+  "leads": [
+    "Take a look at how free-shipping eligibility is decided.",
+    "Check what happens when the subtotal is exactly at the threshold."
+  ],
+  "number": 44,
+  "date": "2026-12-01",
+  "language": "typescript",
+  "difficulty": "easy",
+  "proof": {
+    "failure": "AssertionError: expected 600 to be +0 // Object.is equality"
+  }
+}

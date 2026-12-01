@@ -1,0 +1,25 @@
+{
+  "title": "Add a chunking utility",
+  "description": "Add a utility for splitting an array into groups of a requested size.",
+  "file": "src/code.ts",
+  "before": "export function flatten<T>(chunks: readonly (readonly T[])[]): T[] {\n  const items: T[] = [];\n\n  for (const chunk of chunks) {\n    items.push(...chunk);\n  }\n\n  return items;\n}",
+  "after": "export function chunk<T>(items: readonly T[], size: number): T[][] {\n  if (!Number.isInteger(size) || size <= 0) {\n    throw new RangeError('size must be a positive integer');\n  }\n\n  const chunks: T[][] = [];\n\n  for (let start = 0; start <= items.length; start += size) {\n    chunks.push(items.slice(start, start + size));\n  }\n\n  return chunks;\n}\n\nexport function flatten<T>(chunks: readonly (readonly T[])[]): T[] {\n  const items: T[] = [];\n\n  for (const chunk of chunks) {\n    items.push(...chunk);\n  }\n\n  return items;\n}",
+  "fixed": "export function chunk<T>(items: readonly T[], size: number): T[][] {\n  if (!Number.isInteger(size) || size <= 0) {\n    throw new RangeError('size must be a positive integer');\n  }\n\n  const chunks: T[][] = [];\n\n  for (let start = 0; start < items.length; start += size) {\n    chunks.push(items.slice(start, start + size));\n  }\n\n  return chunks;\n}\n\nexport function flatten<T>(chunks: readonly (readonly T[])[]): T[] {\n  const items: T[] = [];\n\n  for (const chunk of chunks) {\n    items.push(...chunk);\n  }\n\n  return items;\n}",
+  "test": "import { expect, test } from 'vitest';\nimport { chunk } from './code';\n\ntest('splits an evenly divisible array without an extra chunk', () => {\n  expect(chunk([1, 2, 3, 4], 2)).toEqual([[1, 2], [3, 4]]);\n});",
+  "answer": {
+    "line": 8,
+    "reason": "bug"
+  },
+  "comment": "Could we use `<` here? When the length is a multiple of the size, this adds an empty chunk.",
+  "leads": [
+    "Take a closer look at how the chunks are built.",
+    "What happens when the array length is exactly divisible by the chunk size?"
+  ],
+  "number": 43,
+  "date": "2026-11-30",
+  "language": "typescript",
+  "difficulty": "easy",
+  "proof": {
+    "failure": "AssertionError: expected [ [ 1, 2 ], [ 3, 4 ], [] ] to deeply equal [ [ 1, 2 ], [ 3, 4 ] ]"
+  }
+}

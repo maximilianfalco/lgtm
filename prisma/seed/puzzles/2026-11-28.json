@@ -1,0 +1,25 @@
+{
+  "number": 41,
+  "date": "2026-11-28",
+  "language": "typescript",
+  "difficulty": "medium",
+  "title": "Cache user permissions per request",
+  "description": "`can()` runs 5 to 10 times per request and each call reads the roles table. This caches the lookup for the life of the request.",
+  "file": "src/auth/permissions.ts",
+  "before": "export type Permission = \"read\" | \"write\" | \"admin\";\nexport type Request = { orgId: string; cache: Map<string, Permission[]> };\nexport type RolesTable = { findByUser(userId: string): Promise<{ permissions: Permission[] }[]> };\n\nexport async function getPermissions(roles: RolesTable, userId: string) {\n  const rows = await roles.findByUser(userId);\n  return rows.flatMap((row) => row.permissions);\n}\n\nexport async function can(roles: RolesTable, userId: string, permission: Permission) {\n  const permissions = await getPermissions(roles, userId);\n  return permissions.includes(permission);\n}\n",
+  "after": "export type Permission = \"read\" | \"write\" | \"admin\";\nexport type Request = { orgId: string; cache: Map<string, Permission[]> };\nexport type RolesTable = { findByUser(userId: string): Promise<{ permissions: Permission[] }[]> };\n\n// can() runs 5 to 10 times per request, so keep the roles for the life of the request.\nexport async function getPermissions(roles: RolesTable, req: Request, userId: string) {\n  const key = `permissions:${req.orgId}`;\n\n  const cached = req.cache.get(key);\n  if (cached) return cached;\n\n  const rows = await roles.findByUser(userId);\n  const permissions = rows.flatMap((row) => row.permissions);\n  req.cache.set(key, permissions);\n  return permissions;\n}\n\nexport async function can(roles: RolesTable, req: Request, userId: string, permission: Permission) {\n  const permissions = await getPermissions(roles, req, userId);\n  return permissions.includes(permission);\n}\n",
+  "fixed": "export type Permission = \"read\" | \"write\" | \"admin\";\nexport type Request = { orgId: string; cache: Map<string, Permission[]> };\nexport type RolesTable = { findByUser(userId: string): Promise<{ permissions: Permission[] }[]> };\n\n// can() runs 5 to 10 times per request, so keep the roles for the life of the request.\nexport async function getPermissions(roles: RolesTable, req: Request, userId: string) {\n  const key = `permissions:${req.orgId}:${userId}`;\n\n  const cached = req.cache.get(key);\n  if (cached) return cached;\n\n  const rows = await roles.findByUser(userId);\n  const permissions = rows.flatMap((row) => row.permissions);\n  req.cache.set(key, permissions);\n  return permissions;\n}\n\nexport async function can(roles: RolesTable, req: Request, userId: string, permission: Permission) {\n  const permissions = await getPermissions(roles, req, userId);\n  return permissions.includes(permission);\n}\n",
+  "test": "import { expect, test } from 'vitest';\nimport { can, type Permission, type Request } from './code';\n\nconst table: Record<string, Permission[]> = { admin: ['read', 'write', 'admin'], viewer: ['read'] };\nconst roles = { findByUser: async (userId: string) => [{ permissions: table[userId] }] };\n\ntest('each user in a request keeps their own permissions', async () => {\n  const req: Request = { orgId: 'org-1', cache: new Map() };\n  expect(await can(roles, req, 'admin', 'admin')).toBe(true);\n  expect(await can(roles, req, 'viewer', 'admin')).toBe(false);\n});\n",
+  "answer": {
+    "line": 7,
+    "reason": "security"
+  },
+  "comment": "This key only has the org in it, so every user in the org shares one cache entry. If one request checks two users (an admin sharing a file with a viewer, say), the viewer gets the admin's permissions. Can we add `userId` to the key?",
+  "leads": [
+    "Think about two users in one request.",
+    "What goes into the cache key?"
+  ],
+  "proof": {
+    "failure": "AssertionError: expected true to be false // Object.is equality"
+  }
+}

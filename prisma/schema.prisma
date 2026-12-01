@@ -1,0 +1,44 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// One leaderboard time per open token. The key on (date, token_id) is what makes a resent result a 409.
+model Time {
+  date      String   @db.Char(10)
+  tokenId   String   @map("token_id") @db.Uuid
+  timeMs    Int      @map("time_ms")
+  tries     Int      @db.SmallInt
+  solved    Boolean
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@id([date, tokenId])
+  @@map("times")
+}
+
+/// One case per UTC day. The make-puzzle job writes it, the pages read it.
+model Puzzle {
+  date         String   @id @db.Char(10)
+  number       Int      @unique
+  language     String
+  difficulty   String
+  title        String
+  description  String
+  file         String
+  before       String
+  after        String
+  fixed        String
+  test         String
+  answerLine   Int      @map("answer_line") @db.SmallInt
+  answerReason String   @map("answer_reason")
+  comment      String
+  leads        String[]
+  proofFailure String   @map("proof_failure")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+
+  @@map("puzzles")
+}

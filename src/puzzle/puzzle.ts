@@ -1,0 +1,55 @@
+import { diffLines } from 'diff';
+import type { Difficulty, Guess } from '@/game/game';
+import type { LanguageId } from '@/languages';
+
+// `answer.line` is a line number in `after`, the PR's version of the file.
+export type Puzzle = {
+  number: number;
+  date: string;
+  language: LanguageId;
+  difficulty: Difficulty;
+  title: string;
+  description: string;
+  file: string;
+  before: string;
+  after: string;
+  fixed: string;
+  test: string;
+  answer: Guess;
+  comment: string;
+  leads: [string, string];
+  // Saved when the puzzle is made, so the reveal shows the real output without running code.
+  proof: { failure: string };
+};
+
+export type DiffRow =
+  | { kind: 'ctx'; oldNo: number; newNo: number; text: string }
+  | { kind: 'del'; oldNo: number; text: string }
+  | { kind: 'add'; newNo: number; text: string };
+
+export function diffRows(before: string, after: string): DiffRow[] {
+  const rows: DiffRow[] = [];
+  let oldNo = 1;
+  let newNo = 1;
+  for (const part of diffLines(before, after)) {
+    for (const text of part.value.replace(/\n$/, '').split('\n')) {
+      if (part.added) rows.push({ kind: 'add', newNo: newNo++, text });
+      else if (part.removed) rows.push({ kind: 'del', oldNo: oldNo++, text });
+      else rows.push({ kind: 'ctx', oldNo: oldNo++, newNo: newNo++, text });
+    }
+  }
+  return rows;
+}
+
+export function puzzleProblems(p: Omit<Puzzle, 'proof'>): string[] {
+  const problems: string[] = [];
+  const { line } = p.answer;
+  if (!diffRows(p.before, p.after).some(r => r.kind === 'add' && r.newNo === line)) {
+    problems.push(`answer line ${line} is not an added line`);
+  } else if (!diffRows(p.after, p.fixed).some(r => r.kind === 'del' && r.oldNo === line)) {
+    problems.push('the fix does not change the answer line');
+  }
+  return problems;
+}
+
+export const todayMeta = (p: Puzzle | undefined) => (p ? { number: p.number, date: p.date, difficulty: p.difficulty } : null);

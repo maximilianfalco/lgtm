@@ -1,0 +1,34 @@
+import { openai } from '@ai-sdk/openai';
+import { log } from '../../src/log/log';
+import { puzzleStore, type PuzzleStore } from '../../src/puzzle/store';
+import { aiDrafter, DEFAULT_MODEL } from './drafter';
+import { makePuzzle, type Drafter } from './make';
+import { puzzleMeta } from './meta';
+
+// Two weeks of titles, so the model does not repeat a topic it just used.
+const RECENT = 14;
+
+function openaiDrafter(model: string): Drafter {
+  if (!process.env.OPENAI_API_KEY) throw new Error('OPENAI_API_KEY is not set. Add it to .env or .env.local.');
+  return aiDrafter(openai(model));
+}
+
+/** Drafts a proven puzzle for `date` and saves it in the store. Throws when no draft passes. */
+export async function makeAndSave(
+  date: string,
+  {
+    model = process.env.LGTM_MODEL ?? DEFAULT_MODEL,
+    replace = false,
+    store = puzzleStore(),
+    drafter,
+  }: { model?: string; replace?: boolean; store?: PuzzleStore; drafter?: Drafter } = {},
+) {
+  const puzzles = await store.all();
+  const meta = puzzleMeta(puzzles, date, { replace });
+  const recentTitles = puzzles.slice(0, RECENT).map(p => p.title);
+  log.info({ date, number: meta.number, model, replace }, 'drafting puzzle');
+  const puzzle = await makePuzzle(meta, drafter ?? openaiDrafter(model), { recentTitles });
+  await store.save(puzzle, { replace });
+  log.info({ date, title: puzzle.title, difficulty: puzzle.difficulty }, `saved it. Read it: npm run lgtm-dev -- puzzle ${date}`);
+  return puzzle;
+}
