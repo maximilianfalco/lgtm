@@ -1,5 +1,7 @@
 'use client';
 
+import { accuseEvents, caseProps } from '@/analytics/events';
+import { track } from '@/analytics/track';
 import { useState } from 'react';
 import {
   LEAD_COSTS_MS,
@@ -39,6 +41,7 @@ export function CaseView({ puzzle, kind }: { puzzle: Puzzle; kind: Kind }) {
 
   const open = () => {
     setGame(openCase(game, Date.now()));
+    track(['case_opened', caseProps(puzzle, kind)]);
     if (kind === 'daily') void openRound(puzzle.date);
   };
 
@@ -163,6 +166,7 @@ function Play({ puzzle, kind, game, setGame }: PlayProps) {
     if (line === null || !reason) return;
     const next = guess(game, puzzle.answer, { line, reason }, Date.now());
     if (kind === 'daily' && next.status !== 'playing') reportResult(puzzle.date, next);
+    track(...accuseEvents(puzzle, kind, game, next));
     setGame(next);
     setLine(null);
     setReason(null);
@@ -192,7 +196,13 @@ function Play({ puzzle, kind, game, setGame }: PlayProps) {
       </span>
       <span className="flex items-center gap-3">
         <span className="font-mono text-xs text-ink-muted">{leadsLeft ? `${leadsLeft} lead${leadsLeft === 1 ? '' : 's'} left` : `${MAX_LEADS} leads used, +${leadCostMs(MAX_LEADS) / 1000}s`}</span>
-        <Button disabled={!leadsLeft} onClick={() => setGame(takeLead(game))}>
+        <Button
+          disabled={!leadsLeft}
+          onClick={() => {
+            setGame(takeLead(game));
+            track(['lead_taken', { ...caseProps(puzzle, kind), lead: game.leadsUsed + 1 }]);
+          }}
+        >
           {leadsLeft ? `Get a lead (+${LEAD_COSTS_MS[game.leadsUsed] / 1000}s)` : 'No more leads'}
         </Button>
       </span>

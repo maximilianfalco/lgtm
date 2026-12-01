@@ -8,7 +8,7 @@ import { REPO_ROOT } from '../lib/paths';
 import { bad, dim, formatTable, ok, warn } from '../lib/print';
 import { run } from '../lib/run';
 
-const KEYS = ['DATABASE_URL', 'DIRECT_URL', 'LGTM_SECRET', 'OPENAI_API_KEY', 'LGTM_MODEL'];
+const KEYS = ['DATABASE_URL', 'DIRECT_URL', 'LGTM_SECRET', 'OPENAI_API_KEY', 'LGTM_MODEL', 'NEXT_PUBLIC_POSTHOG_KEY'];
 const ENV_FILES = ['.env', '.env.local'];
 
 // Only key names are read from the env files, never values, so nothing secret reaches the output.
