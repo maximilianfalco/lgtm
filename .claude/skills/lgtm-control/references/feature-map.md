@@ -4,7 +4,7 @@ Every surface a player or agent can reach, how to reach it, what it does, where 
 
 Status is one of `planned`, `building`, `built`, `cut`. Nothing else parses. Cells never hold a pipe character, since the parser splits on it.
 
-Contents: Before you test, Pages, Play, Reveal, Top bar and modals, Leaderboard API, Puzzles, Dev tool, Infra.
+Contents: Before you test, Pages, Play, Reveal, Top bar and modals, Leaderboard API, Accounts, Puzzles, Dev tool, Infra.
 
 ## Before you test
 
@@ -71,20 +71,20 @@ Shown once a case is solved or missed.
 
 | Feature | Reach | Does | Code | Status | Verify |
 |---|---|---|---|---|---|
-| Top bar | Every page but the landing | Logo, `case #N`, difficulty bars with the weekday, the daily streak, and How to play, Stats, Leaderboard, Archive, Settings | `src/ui/TopBar.tsx` | built | `npm run lgtm-dev -- pages` |
+| Top bar | Every page but the landing | Logo, `case #N`, difficulty bars with the weekday, the daily streak, and How to play, Stats, Leaderboard, Archive, Settings, and Log in (the username once logged in) | `src/ui/TopBar.tsx` | built | `npm run lgtm-dev -- pages` |
 | How to play | "How to play" in the top bar. Opens on its own on the first visit to `/case` | The rules, leads and their cost. Closing it saves `seenHowTo` | `src/ui/modals.tsx`, `src/ui/TopBar.tsx` | built | `npm test src/storage/save.test.ts` |
 | Stats | "Stats" in the top bar | "Your record": daily and win streaks with their bests, cases solved, best, average and today's time, and an "Accusations needed" chart (1st, 2nd, 3rd, missed). "Kept in this browser. No account needed." | `src/ui/modals.tsx`, `src/game/record.ts` | built | `npm test src/game/record.test.ts` |
 | Settings | "Settings" in the top bar | Theme (Light, Dark, System), Play layout (Inline, Side panel), Reduce motion (no stamp thud) and Skip the home page | `src/ui/modals.tsx`, `src/ui/ThemeRoot.tsx`, `src/storage/save.ts` | built | `npm test src/storage/save.test.ts` |
 
 ## Leaderboard API
 
-No login. The server signs an open token and sets the time itself. Times go to Postgres when `DATABASE_URL` is set (the local Docker db in dev, Supabase in production), else to `LGTM_DATA_DIR/times.json` (default `.data/`). The scratch server points `DATABASE_URL` at its own scratch database, so it starts with no times.
+Login is optional. The server signs an open token and sets the time itself. Times go to Postgres when `DATABASE_URL` is set (the local Docker db in dev, Supabase in production), else to `LGTM_DATA_DIR/times.json` (default `.data/`). The scratch server points `DATABASE_URL` at its own scratch database, so it starts with no times.
 
 | Feature | Reach | Does | Code | Status | Verify |
 |---|---|---|---|---|---|
 | Open case | `POST /api/cases/:date/open` | Today's UTC date only, else 400 `not today`. Returns `{ token }`, an HMAC signed `{ date, openedAt, id }` | `src/app/api/cases/[date]/open/route.ts`, `src/leaderboard/server.ts`, `src/leaderboard/token.ts` | built | `npm run lgtm-dev -- round` |
-| Send result | `POST /api/cases/:date/result` with `{ token, tries, leadsUsed, status }` | Time is server now minus `openedAt` plus lead cost. 401 for a bad or 6h old token, 400 for an impossible result, 409 when that token already sent. Returns `{ timeMs, board }` | `src/app/api/cases/[date]/result/route.ts`, `src/leaderboard/server.ts`, `src/leaderboard/store.ts` | built | `npm run lgtm-dev -- round` |
-| Case stats | `GET /api/cases/:date/stats`, optional `x-lgtm-token` header | `{ status: 'too-few', solvers }` under 10 solvers, else `{ status: 'ok', percentile, solvers, medianMs, firstTryRate, buckets }`. The percentile is only there with the player's own token | `src/app/api/cases/[date]/stats/route.ts`, `src/leaderboard/percentile.ts` | built | `npm run lgtm-dev -- round` |
+| Send result | `POST /api/cases/:date/result` with `{ token, tries, leadsUsed, status }` | Time is server now minus `openedAt` plus lead cost. 401 for a bad or 6h old token, 400 for an impossible result, 409 when that token, or the logged in player, already sent today. With a session cookie the time is stored under the player. Returns `{ timeMs, board }` | `src/app/api/cases/[date]/result/route.ts`, `src/leaderboard/server.ts`, `src/leaderboard/store.ts` | built | `npm run lgtm-dev -- round` |
+| Case stats | `GET /api/cases/:date/stats`, optional `x-lgtm-token` header | `{ status: 'too-few', solvers }` under 10 solvers, else `{ status: 'ok', percentile, solvers, medianMs, firstTryRate, buckets }`. Both carry `standings`: solvers fastest first with a username or an `Anonymous <Animal>` name made from the token id. The percentile and `you: true` are only there with the player's own token | `src/app/api/cases/[date]/stats/route.ts`, `src/leaderboard/percentile.ts` | built | `npm run lgtm-dev -- round` |
 | Hosted times store | `DATABASE_URL` set (Supabase transaction pooler) | `PostgresStore`: the `times` table through Prisma 7 and `@prisma/adapter-pg`, one connection per instance. `add` is `createMany` with `skipDuplicates` on the `(date, token_id)` key, so a resend is a 409. RLS is on with no policies, so Supabase's REST API cannot read or write it. Without `DATABASE_URL`, dev uses the JSON file and production refuses to start the store | `src/leaderboard/store.ts`, `src/db/client.ts`, `prisma/schema.prisma`, `prisma/migrations/20261130000000_times/migration.sql`, `prisma.config.ts` | building | `npm run lgtm-dev -- dbtest`, then `npx prisma migrate deploy` and `npm run lgtm-dev -- round --url <preview url>` on Supabase |
 
 Gotchas:
@@ -96,6 +96,16 @@ Gotchas:
 - Tests that hit the routes blank `DATABASE_URL`, so a shell with it exported never writes test times to Supabase.
 - A failed result post is not retried.
 
+
+## Accounts
+
+Optional, username and password only: no email, so no password reset. A session is a random token in the `lgtm_session` cookie (HttpOnly, SameSite Lax, Secure in production, 30 days). The db keeps only its sha256. Without `DATABASE_URL`, dev keeps accounts in memory until restart.
+
+| Feature | Reach | Does | Code | Status | Verify |
+|---|---|---|---|---|---|
+| Sign up | "Log in" in the top bar, then "Sign up", or `POST /api/account/signup` with `{ username, password }` | Names are 3 to 20 of `a-z 0-9 _ -`, stored lowercase. Passwords are 8 to 200 chars, scrypt hashed. 201 with the cookie, 400 for bad input, 409 for a taken name | `src/account/server.ts`, `src/app/api/account/signup/route.ts`, `src/ui/AccountModal.tsx` | built | `npm test src/app/api/account` |
+| Log in, log out | `POST /api/account/login`, `POST /api/account/logout`, `GET /api/account` | A wrong password and an unknown name get the same 401. Log out deletes the session and clears this device's save (settings stay) | `src/account/server.ts`, `src/account/client.ts`, `src/app/api/account/` | built | `npm test src/account` |
+| Progress sync | Automatic after log in and a second after any save change | `PUT /api/account/progress` with `{ save }` merges it into the `progress` row: a finished game beats an unfinished one, the account keeps its token per day, settings follow the device. Tokens new to the account claim their anonymous times. 401 without a session, 400 for a bad save, 413 over 512 KB | `src/storage/save.ts`, `src/account/server.ts`, `src/app/api/account/progress/route.ts`, `src/leaderboard/store.ts` | built | `npm test src/storage src/app/api/account` |
 ## Puzzles
 
 | Feature | Reach | Does | Code | Status | Verify |
