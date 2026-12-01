@@ -1,0 +1,33 @@
+name: Promote next to main
+
+# Run by hand from the Actions tab. Moves main up to next, and Vercel deploys main to production.
+on:
+  workflow_dispatch:
+
+concurrency: promote
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      # The deploy key is the only actor main-rule lets push, and unlike GITHUB_TOKEN it can push workflow changes.
+      - uses: actions/checkout@v4
+        with:
+          ref: next
+          fetch-depth: 0
+          ssh-key: ${{ secrets.PROMOTE_DEPLOY_KEY }}
+
+      - name: Fast-forward main to next
+        run: |
+          git fetch origin main
+          if ! git merge-base --is-ancestor origin/main HEAD; then
+            echo "::error::main has commits that next does not. Get them into next first."
+            exit 1
+          fi
+          if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)" ]; then
+            echo "main is already at next ($(git rev-parse --short HEAD)). Nothing to promote."
+            exit 0
+          fi
+          echo "Promoting $(git log --oneline origin/main..HEAD | wc -l | tr -d ' ') commits:"
+          git log --oneline origin/main..HEAD
+          git push origin HEAD:main
