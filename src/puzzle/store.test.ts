@@ -55,6 +55,25 @@ describe.each(stores)('%s', (_name, makeStore) => {
     await expect(store.save({ ...make(day(4), base + 4), title: 'Other' })).rejects.toThrow();
   });
 
+  test('summaries are the list fields only, newest first, up to a date', async () => {
+    const store = makeStore();
+    await store.save(make(day(6), base + 6));
+    await store.save(make(day(7), base + 7));
+    await store.save(make(day(8), base + 8));
+    const listed = (await store.summaries(day(7))).filter(c => [day(6), day(7), day(8)].includes(c.date));
+    expect(listed).toEqual([
+      { number: base + 7, date: day(7), title: `Case ${base + 7}`, difficulty: 'easy', language: 'typescript' },
+      { number: base + 6, date: day(6), title: `Case ${base + 6}`, difficulty: 'easy', language: 'typescript' },
+    ]);
+  });
+
+  test('finds a case by number', async () => {
+    const store = makeStore();
+    await store.save(make(day(9), base + 9));
+    expect((await store.forNumber(base + 9))?.date).toBe(day(9));
+    expect(await store.forNumber(-1)).toBeUndefined();
+  });
+
   test('with replace, swaps the day for the new puzzle', async () => {
     const store = makeStore();
     await store.save(make(day(5), base + 5));

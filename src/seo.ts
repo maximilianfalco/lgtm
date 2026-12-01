@@ -1,5 +1,6 @@
 import type { Metadata, MetadataRoute } from 'next';
 import type { Puzzle } from '@/puzzle/puzzle';
+import type { CaseSummary } from '@/puzzle/store';
 
 export const DESCRIPTION = 'One PR. One bug. Find the line. A daily code review puzzle.';
 
@@ -33,7 +34,7 @@ export function archiveMetadata(puzzle: Puzzle | undefined, today: string): Meta
 
 const PAGES = ['/', '/case', '/archive', '/leaderboard'];
 
-export function sitemapEntries({ base, today, puzzles }: { base: string; today: string; puzzles: Puzzle[] }): MetadataRoute.Sitemap {
+export function sitemapEntries({ base, today, puzzles }: { base: string; today: string; puzzles: Pick<CaseSummary, 'date'>[] }): MetadataRoute.Sitemap {
   return [
     ...PAGES.map(path => ({ url: `${base}${path}`, changeFrequency: 'daily' as const })),
     ...puzzles

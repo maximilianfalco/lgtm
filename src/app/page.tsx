@@ -5,6 +5,7 @@ import { ButtonLink, Logo, Stamp } from '@/ui/bits';
 import { DiffView } from '@/ui/DiffView';
 import { diffRows } from '@/puzzle/puzzle';
 import { puzzleStore } from '@/puzzle/store';
+import { todayUtc } from '@/puzzle/today';
 import { skipsLanding } from '@/storage/skipLanding';
 import { DESCRIPTION, SITE_URL, pageMetadata } from '@/seo';
 import { REPO_URL } from '@/links';
@@ -27,8 +28,8 @@ const jsonLd = JSON.stringify({
 
 export default async function Landing() {
   if (skipsLanding((await headers()).get('cookie') ?? undefined)) redirect('/case');
-  const puzzles = await puzzleStore().all();
-  const sample = puzzles.find(p => p.number === 41) ?? puzzles.at(-1)!;
+  const store = puzzleStore();
+  const sample = (await store.forNumber(41)) ?? (await store.forDate(todayUtc()))!;
   const { line } = sample.answer;
   const rows = diffRows(sample.before, sample.after).filter(r => r.kind === 'add' && Math.abs(r.newNo - line) <= 3);
   return (

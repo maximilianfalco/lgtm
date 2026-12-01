@@ -52,4 +52,4 @@ export function puzzleProblems(p: Omit<Puzzle, 'proof'>): string[] {
   return problems;
 }
 
-export const todayMeta = (p: Puzzle | undefined) => (p ? { number: p.number, date: p.date, difficulty: p.difficulty } : null);
+export const todayMeta = (p: Pick<Puzzle, 'number' | 'date' | 'difficulty'> | undefined) => (p ? { number: p.number, date: p.date, difficulty: p.difficulty } : null);
