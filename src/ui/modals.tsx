@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { updateSettings, type Settings } from '@/storage/save';
 import { skipLandingCookie, skipsLanding } from '@/storage/skipLanding';
 import { updateSave, useSave } from '@/storage/useSave';
-import { Button, Modal } from './bits';
+import { Button } from './bits';
+import { Modal } from './Modal';
 import { DiffView } from './DiffView';
 import { useNow } from './hooks';
 

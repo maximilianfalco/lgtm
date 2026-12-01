@@ -2,7 +2,6 @@ import Link from 'next/link';
 import type { ComponentProps, ReactNode } from 'react';
 import type { Try } from '@/game/game';
 import { highlight } from './highlight';
-import { Icon } from './icons';
 
 const TONES = {
   primary: 'border-ink bg-accent text-accent-ink shadow-[0_3px_0_var(--color-ink)] not-disabled:hover:-translate-y-px not-disabled:hover:shadow-[0_4px_0_var(--color-ink)]',
@@ -75,30 +74,3 @@ export function Code({ text }: { text: string }) {
   );
 }
 
-export function Modal({ title, eyebrow, onClose, children }: { title: string; eyebrow?: string; onClose: () => void; children: ReactNode }) {
-  return (
-    <div className="fixed inset-0 z-40 flex items-end justify-center bg-ink/40 md:items-center" onClick={onClose}>
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        tabIndex={-1}
-        autoFocus
-        onKeyDown={e => e.key === 'Escape' && onClose()}
-        onClick={e => e.stopPropagation()}
-        className="max-h-[90dvh] w-full overflow-y-auto rounded-t-lg border border-ink bg-surface p-6 shadow-[0_4px_0_var(--color-ink)] outline-none md:max-w-[600px] md:rounded-lg"
-      >
-        <div className="mb-4 flex items-start justify-between gap-4">
-          <div>
-            {eyebrow && <Eyebrow className="mb-1">{eyebrow}</Eyebrow>}
-            <h2 className="text-2xl font-bold tracking-tight">{title}</h2>
-          </div>
-          <Button aria-label="Close" onClick={onClose} className="size-8 px-0! py-0!">
-            <Icon name="close" />
-          </Button>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-}

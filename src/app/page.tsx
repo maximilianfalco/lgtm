@@ -7,6 +7,7 @@ import { diffRows } from '@/puzzle/puzzle';
 import { puzzleStore } from '@/puzzle/store';
 import { skipsLanding } from '@/storage/skipLanding';
 import { DESCRIPTION, SITE_URL, pageMetadata } from '@/seo';
+import { REPO_URL } from '@/links';
 import { SkipOffer } from '@/ui/SkipOffer';
 
 export const metadata = {
@@ -67,7 +68,7 @@ export default async function Landing() {
       </main>
       <footer className="flex justify-between py-5 text-sm text-ink-muted">
         <span>lgtm, made for code reviewers</span>
-        <Link href="https://github.com/maximilianfalco/lgtm" className="font-semibold hover:text-ink">
+        <Link href={REPO_URL} className="font-semibold hover:text-ink">
           GitHub
         </Link>
       </footer>
