@@ -1,36 +1,63 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# lgtm
 
-## Getting Started
+One PR. One bug. Find the line.
 
-First, run the development server:
+A daily code review puzzle. Every day there is one small TypeScript pull request with one real bug in it. Accuse the line a good reviewer would flag, name the charge, then see the proof: a test that fails on the PR and passes on the fix.
+
+![Playing a case: a wrong guess, the right line, then the reveal with the fix and the proof](.github/assets/demo.gif)
+
+## How to play
+
+- You get 3 accusations. The right line solves the case. The right charge (bug, security, perf or breaks a caller) is a bonus.
+- Stuck? Take a lead. There are 2, and they add 10 and 20 seconds to your time.
+- The clock starts when you open the case. Your time goes on a percentile leaderboard once 10 people have solved it.
+- Cases get harder through the week. A new one opens at midnight UTC.
+- No sign up. Your streaks live in your browser.
+
+## Run it locally
+
+You need Node 22+, Docker and an OpenAI API key.
 
 ```bash
+npm install
+cp .env.example .env    # then set OPENAI_API_KEY
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+`npm run dev` does four things:
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+1. It starts Postgres in Docker (`docker-compose.yml`, port 5442).
+2. It runs the Prisma migrations and loads the seed cases.
+3. It starts Next.js on the first free port from 3000.
+4. It makes today's and tomorrow's case if they are missing, then checks again every hour.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+`npm run db:down` stops the database. The data stays in the `lgtm-db` volume.
 
-## Learn More
+## How a case is made
 
-To learn more about Next.js, take a look at the following resources:
+`npm run make-puzzle -- [date]` asks an OpenAI model (`gpt-6.1-terra` by default, or `LGTM_MODEL`) for a draft. A draft only becomes a case when:
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+1. It has the right shape, and the answer line is a line the PR added.
+2. Its test fails on the PR and passes on the fix. The script runs the test with vitest to check.
+3. Its title does not repeat one of the last 14 cases.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+A draft that fails goes back to the model with the problems, up to 3 times. The proof failure is saved with the case, so the reveal shows real test output without running code.
 
-## Deploy on Vercel
+## Stack
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+Next.js 15 (App Router), React 19, Tailwind 4, Postgres with Prisma 7, the Vercel AI SDK with OpenAI, pino and Vitest.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Checking a change
+
+`npm run lgtm-dev -- <command>` gives you evidence that things work:
+
+| Command | What it does |
+|---|---|
+| `check [--build]` | Lint, types, tests, the seed cases' proofs and the feature map, in parallel |
+| `env` | The UTC case day, which env keys are set (names only), the local db, and which of the next 7 days have a case |
+| `puzzle [date]` | One case in detail, with a fresh proof run |
+| `pages` | Fetches every page on a scratch server and checks what it shows |
+| `round` | Plays a case over the leaderboard API, plus the calls a cheater would try |
+| `dbtest` | Runs the store tests on a throwaway Postgres and checks row level security |
+
+`.claude/skills/lgtm-control/references/feature-map.md` lists every surface, where its code lives, and how to verify it.
