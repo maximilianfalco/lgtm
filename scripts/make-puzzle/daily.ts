@@ -12,6 +12,10 @@ export async function ensureUpcoming({ store, today, make }: { store: PuzzleStor
       await make(date);
       made.push(date);
     } catch (error) {
+      if (await store.forDate(date)) {
+        log.info({ date }, 'another run made this day');
+        continue;
+      }
       log.error({ err: error, date }, 'daily puzzle failed');
       failed.push({ date, error: (error as Error).message });
     }

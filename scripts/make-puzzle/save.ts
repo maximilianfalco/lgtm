@@ -2,6 +2,7 @@ import { openai } from '@ai-sdk/openai';
 import { log } from '../../src/log/log';
 import { puzzleStore, type PuzzleStore } from '../../src/puzzle/store';
 import { aiDrafter, DEFAULT_MODEL } from './drafter';
+import type { TestRunner } from '../proof/prove';
 import { makePuzzle, type Drafter } from './make';
 import { puzzleMeta } from './meta';
 
@@ -21,14 +22,16 @@ export async function makeAndSave(
     replace = false,
     store = puzzleStore(),
     drafter,
-  }: { model?: string; replace?: boolean; store?: PuzzleStore; drafter?: Drafter } = {},
+    run,
+    signal,
+  }: { model?: string; replace?: boolean; store?: PuzzleStore; drafter?: Drafter; run?: TestRunner; signal?: AbortSignal } = {},
 ) {
   const puzzles = await store.all();
   const meta = puzzleMeta(puzzles, date, { replace });
   const away = (p: { date: string }) => Math.abs(Date.parse(p.date) - Date.parse(date));
   const recentTitles = [...puzzles].sort((a, b) => away(a) - away(b)).slice(0, RECENT).map(p => p.title);
   log.info({ date, number: meta.number, model, replace }, 'drafting puzzle');
-  const puzzle = await makePuzzle(meta, drafter ?? openaiDrafter(model), { recentTitles });
+  const puzzle = await makePuzzle(meta, drafter ?? openaiDrafter(model), { recentTitles, run, signal });
   await store.save(puzzle, { replace });
   log.info({ date, title: puzzle.title, difficulty: puzzle.difficulty }, `saved it. Read it: npm run lgtm-dev -- puzzle ${date}`);
   return puzzle;

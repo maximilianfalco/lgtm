@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import type { LanguageId } from '../../src/languages';
-import { prove } from './prove';
+import { localRunner, prove, type TestJob, type TestRunner } from './prove';
+import { cappedCommand, sandboxRunner } from './sandbox';
 
 type Case = { after: string; fixed: string; test: string };
 
@@ -12,8 +13,14 @@ const cases: Record<LanguageId, Case> = {
   },
 };
 
-describe.each(Object.entries(cases))('%s', { timeout: 30_000 }, (language, c) => {
-  const run = (over: Partial<Case>) => prove({ language: language as LanguageId, ...c, ...over });
+const runners: [string, TestRunner][] = [
+  ['local', localRunner],
+  ...(process.env.LGTM_SANDBOX_TEST ? [['vercel sandbox', sandboxRunner] as [string, TestRunner]] : []),
+];
+const combos = runners.flatMap(([name, runner]) => Object.entries(cases).map(([language, c]) => [`${name} ${language}`, runner, language, c] as const));
+
+describe.each(combos)('%s', { timeout: 180_000 }, (_name, runner, language, c) => {
+  const run = (over: Partial<Case>) => prove({ language: language as LanguageId, ...c, ...over }, runner);
 
   test('a real bug fails on the buggy code and passes on the fix, and keeps the failure message', async () => {
     expect(await run({})).toEqual({ ok: true, failure: expect.stringContaining('expected 7 to be 10') });
@@ -25,5 +32,30 @@ describe.each(Object.entries(cases))('%s', { timeout: 30_000 }, (language, c) =>
 
   test('a test that fails on the fix proves nothing', async () => {
     expect(await run({ fixed: c.after })).toEqual({ ok: false, problem: 'the test fails on the fix' });
+  });
+});
+
+describe('prove with a given runner', () => {
+  test('hands the runner the code, the test and the config, buggy code first', async () => {
+    const jobs: TestJob[] = [];
+    const runner: TestRunner = async job => {
+      jobs.push(job);
+      return jobs.length === 1 ? { pass: false, output: 'AssertionError: expected 7 to be 10' } : { pass: true };
+    };
+    expect(await prove({ language: 'typescript', ...cases.typescript }, runner)).toEqual({ ok: true, failure: 'AssertionError: expected 7 to be 10' });
+    expect(jobs.map(j => j.files['code.ts'])).toEqual([cases.typescript.after, cases.typescript.fixed]);
+    expect(Object.keys(jobs[0].files).sort()).toEqual(['code.test.ts', 'code.ts', 'vitest.config.mjs']);
+    expect(jobs[0].command[0]).toBe('npx');
+  });
+});
+
+describe('runner limits', () => {
+  test('the local runner stops at the deadline instead of reporting a failed test', async () => {
+    const deadline = AbortSignal.abort(new Error('out of time'));
+    await expect(localRunner({ files: {}, command: ['node', '-e', 'setTimeout(() => {}, 10000)'] }, deadline)).rejects.toThrow('out of time');
+  });
+
+  test('the sandbox command caps output and keeps the test exit code', () => {
+    expect(cappedCommand(['npx', 'vitest', 'run'])).toEqual(['bash', '-c', 'set -o pipefail; "$@" 2>&1 | head -c 65536', 'capped', 'npx', 'vitest', 'run']);
   });
 });

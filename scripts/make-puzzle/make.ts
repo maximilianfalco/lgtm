@@ -3,7 +3,7 @@ import { REASONS, difficultyFor, type Difficulty } from '../../src/game/game';
 import { LANGUAGES, type LanguageId } from '../../src/languages';
 import { puzzleProblems, type Puzzle } from '../../src/puzzle/puzzle';
 import { log } from '../../src/log/log';
-import { prove } from '../proof/prove';
+import { prove, type TestRunner } from '../proof/prove';
 import { RUNNERS } from '../proof/runners';
 
 export const DraftSchema = z.object({
@@ -21,7 +21,7 @@ export const DraftSchema = z.object({
 export type Draft = z.infer<typeof DraftSchema>;
 
 /** Sends a prompt to a model and returns its JSON reply, parsed. Any provider works. */
-export type Drafter = (prompt: string) => Promise<unknown>;
+export type Drafter = (prompt: string, signal?: AbortSignal) => Promise<unknown>;
 
 type Meta = { number: number; date: string; language: LanguageId };
 
@@ -57,12 +57,17 @@ function prompt(language: LanguageId, difficulty: Difficulty, problems: string[]
 const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /** Asks for drafts until one has a single, proven bug and a new title. Sends each rejection back as feedback. */
-export async function makePuzzle(meta: Meta, draft: Drafter, { recentTitles = [] as string[] } = {}): Promise<Puzzle> {
+export async function makePuzzle(
+  meta: Meta,
+  draft: Drafter,
+  { recentTitles = [] as string[], run, signal }: { recentTitles?: string[]; run?: TestRunner; signal?: AbortSignal } = {},
+): Promise<Puzzle> {
   const difficulty = difficultyFor(meta.date);
   let problems: string[] = [];
   for (let attempt = 1; attempt <= TRIES; attempt++) {
+    signal?.throwIfAborted();
     if (attempt > 1) log.warn({ date: meta.date, attempt: attempt - 1, problems }, 'draft rejected');
-    const parsed = DraftSchema.safeParse(await draft(prompt(meta.language, difficulty, problems, recentTitles)));
+    const parsed = DraftSchema.safeParse(await draft(prompt(meta.language, difficulty, problems, recentTitles), signal));
     if (!parsed.success) {
       problems = parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
       continue;
@@ -71,7 +76,7 @@ export async function makePuzzle(meta: Meta, draft: Drafter, { recentTitles = []
     problems = puzzleProblems(puzzle);
     if (recentTitles.some(t => sameTitle(t, puzzle.title))) problems.push(`title "${puzzle.title}" repeats a recent case. Pick a new topic`);
     if (problems.length) continue;
-    const proof = await prove(puzzle);
+    const proof = await prove(puzzle, run, signal);
     if (proof.ok) {
       log.info({ date: meta.date, attempt, line: puzzle.answer.line, reason: puzzle.answer.reason }, 'puzzle proven');
       return { ...puzzle, proof: { failure: proof.failure } };

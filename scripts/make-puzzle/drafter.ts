@@ -19,9 +19,9 @@ const parse = (text: string | undefined): unknown => {
 /** A drafter on the AI SDK. Any AI SDK model works, the make script passes OpenAI. */
 export const aiDrafter =
   (model: LanguageModel): Drafter =>
-  async prompt => {
+  async (prompt, signal) => {
     try {
-      const { output } = await generateText({ model, prompt, output: Output.object({ schema: ModelDraftSchema }) });
+      const { output } = await generateText({ model, prompt, abortSignal: signal, output: Output.object({ schema: ModelDraftSchema }) });
       return output;
     } catch (error) {
       // A draft that misses the schema goes back to makePuzzle, which tells the model what to fix.
