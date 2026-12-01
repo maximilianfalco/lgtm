@@ -1,7 +1,8 @@
 'use client';
 
 import Link from 'next/link';
-import { useState } from 'react';
+import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { useRef, useState } from 'react';
 import { elapsedMs, formatTime, type Difficulty, type Game } from '@/game/game';
 import { LANGUAGES, type LanguageId } from '@/languages';
 import { useSave } from '@/storage/useSave';
@@ -18,6 +19,9 @@ const filed = (date: string) =>
 
 const outcome = (game?: Game): Outcome => (game?.status === 'solved' ? 'solved' : game?.status === 'missed' ? 'missed' : 'unopened');
 
+// One row is about this tall. measureElement corrects it, the guess only places rows before they render.
+const ROW_PX = 49;
+
 export function ArchiveTable({ cases, today }: { cases: Case[]; today: string }) {
   const save = useSave();
   const [filter, setFilter] = useState<Filter>('all');
@@ -30,6 +34,15 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
   const shown = cases.filter(
     c => (filter === 'all' || outcome(gameFor(c)) === filter) && `#${c.number} ${c.title}`.toLowerCase().includes(query.toLowerCase()),
   );
+  const listRef = useRef<HTMLDivElement>(null);
+  // Only rows near the viewport render. The server gets a first screen of rows from initialRect, so the html still has links.
+  const rows = useWindowVirtualizer({
+    count: shown.length,
+    estimateSize: () => ROW_PX,
+    overscan: 8,
+    scrollMargin: listRef.current?.offsetTop ?? 0,
+    initialRect: { width: 960, height: 900 },
+  });
   const filters: [Filter, string][] = [
     ['all', 'All'],
     ['solved', `Solved ${counts.solved}`],
@@ -100,33 +113,39 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
           <span className="max-md:hidden">level</span>
           <span className="text-right">your result</span>
         </div>
-        {shown.map(c => {
-          const game = gameFor(c);
-          const result = outcome(game);
-          return (
-            <Link
-              key={c.date}
-              href={c.date === today ? '/case' : `/archive/${c.date}`}
-              className="grid grid-cols-[56px_1fr_auto] items-center gap-3 border-b border-line px-4 py-3 last:border-b-0 hover:bg-surface-sunk md:grid-cols-[56px_100px_1fr_50px_70px_160px]"
-            >
-              <span className="font-mono font-bold">#{c.number}</span>
-              <span className="font-mono text-xs text-ink-muted max-md:hidden">{filed(c.date)}</span>
-              <span className="truncate text-sm">{c.title}</span>
-              <span className="w-fit rounded-sm bg-surface-sunk px-1.5 font-mono text-xs max-md:hidden">{LANGUAGES[c.language].short}</span>
-              <span className="font-mono text-xs text-ink-muted max-md:hidden">{c.difficulty}</span>
-              <span className="flex items-center justify-end gap-2 font-mono text-xs">
-                <TrySquares tries={game?.tries ?? []} />
-                {result === 'unopened' ? (
-                  <span className="font-semibold">{game?.status === 'playing' ? 'in progress' : 'not opened'}</span>
-                ) : (
-                  <span className="text-ink-muted">
-                    {result === 'solved' ? `in ${game!.tries.length}` : 'missed'} · {formatTime(elapsedMs(game!, 0))}
-                  </span>
-                )}
-              </span>
-            </Link>
-          );
-        })}
+        <div ref={listRef} className="relative" style={{ height: rows.getTotalSize() }}>
+          {rows.getVirtualItems().map(item => {
+            const c = shown[item.index];
+            const game = gameFor(c);
+            const result = outcome(game);
+            return (
+              <Link
+                key={c.date}
+                ref={rows.measureElement}
+                data-index={item.index}
+                href={c.date === today ? '/case' : `/archive/${c.date}`}
+                style={{ transform: `translateY(${item.start - rows.options.scrollMargin}px)` }}
+                className={`absolute inset-x-0 top-0 grid grid-cols-[56px_1fr_auto] items-center gap-3 px-4 py-3 hover:bg-surface-sunk md:grid-cols-[56px_100px_1fr_50px_70px_160px] ${item.index < shown.length - 1 ? 'border-b border-line' : ''}`}
+              >
+                <span className="font-mono font-bold">#{c.number}</span>
+                <span className="font-mono text-xs text-ink-muted max-md:hidden">{filed(c.date)}</span>
+                <span className="truncate text-sm">{c.title}</span>
+                <span className="w-fit rounded-sm bg-surface-sunk px-1.5 font-mono text-xs max-md:hidden">{LANGUAGES[c.language].short}</span>
+                <span className="font-mono text-xs text-ink-muted max-md:hidden">{c.difficulty}</span>
+                <span className="flex items-center justify-end gap-2 font-mono text-xs">
+                  <TrySquares tries={game?.tries ?? []} />
+                  {result === 'unopened' ? (
+                    <span className="font-semibold">{game?.status === 'playing' ? 'in progress' : 'not opened'}</span>
+                  ) : (
+                    <span className="text-ink-muted">
+                      {result === 'solved' ? `in ${game!.tries.length}` : 'missed'} · {formatTime(elapsedMs(game!, 0))}
+                    </span>
+                  )}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
         {!shown.length && (
           <p className="px-4 py-10 text-center text-sm text-ink-muted">
             No cases match.

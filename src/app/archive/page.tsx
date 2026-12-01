@@ -15,11 +15,10 @@ export const metadata = pageMetadata({
 
 export default async function Archive() {
   const today = todayUtc();
-  const puzzles = (await puzzleStore().all()).filter(p => p.date <= today);
-  const cases = puzzles.map(({ number, date, title, difficulty, language }) => ({ number, date, title, difficulty, language }));
+  const cases = await puzzleStore().summaries(today);
   return (
     <>
-      <TopBar today={todayMeta(puzzles.find(p => p.date === today))} active="archive" />
+      <TopBar today={todayMeta(cases.find(c => c.date === today))} active="archive" />
       <ArchiveTable cases={cases} today={today} />
     </>
   );
