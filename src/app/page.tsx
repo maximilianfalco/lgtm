@@ -6,7 +6,23 @@ import { DiffView } from '@/ui/DiffView';
 import { diffRows } from '@/puzzle/puzzle';
 import { puzzleStore } from '@/puzzle/store';
 import { skipsLanding } from '@/storage/skipLanding';
+import { DESCRIPTION, SITE_URL, pageMetadata } from '@/seo';
 import { SkipOffer } from '@/ui/SkipOffer';
+
+export const metadata = {
+  ...pageMetadata({ path: '/', title: 'lgtm', description: DESCRIPTION }),
+  title: { absolute: 'lgtm: a daily code review puzzle' },
+};
+
+// Static text only, so stringify is safe here. It tells search engines and AI tools what the site is.
+const jsonLd = JSON.stringify({
+  '@context': 'https://schema.org',
+  '@type': 'WebSite',
+  name: 'lgtm',
+  url: SITE_URL,
+  description: DESCRIPTION,
+  inLanguage: 'en',
+});
 
 export default async function Landing() {
   if (skipsLanding((await headers()).get('cookie') ?? undefined)) redirect('/case');
@@ -16,6 +32,7 @@ export default async function Landing() {
   const rows = diffRows(sample.before, sample.after).filter(r => r.kind === 'add' && Math.abs(r.newNo - line) <= 3);
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[1040px] flex-col px-4 md:px-6">
+      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd }} />
       <header className="py-5">
         <Logo />
       </header>
