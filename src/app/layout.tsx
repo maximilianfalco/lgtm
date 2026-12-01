@@ -1,3 +1,4 @@
+import { Analytics } from '@vercel/analytics/next';
 import type { Metadata } from 'next';
 import { JetBrains_Mono, Schibsted_Grotesk } from 'next/font/google';
 import { ThemeRoot } from '@/ui/ThemeRoot';
@@ -23,6 +24,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
     <html lang="en">
       <body className={`${sans.variable} ${mono.variable} font-sans antialiased`}>
         <ThemeRoot>{children}</ThemeRoot>
+        <Analytics />
       </body>
     </html>
   );
