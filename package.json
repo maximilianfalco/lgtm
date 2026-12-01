@@ -14,6 +14,7 @@
     "check-puzzles": "tsx scripts/check-puzzles.ts",
     "lgtm-dev": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local tools/dev/cli.ts",
     "make-puzzle": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/make-puzzle/cli.ts",
+    "proof:snapshot": "tsx --env-file-if-exists=.env --env-file-if-exists=.env.local scripts/proof/build-snapshot.ts",
     "postinstall": "prisma generate"
   },
   "dependencies": {
@@ -22,6 +23,8 @@
     "@prisma/client": "7.10.1",
     "@tanstack/react-virtual": "^3.14.31",
     "@vercel/analytics": "^2.0.1",
+    "@vercel/sandbox": "^5.0.0",
+    "@vercel/schedules": "^0.0.3",
     "ai": "^7.0.184",
     "diff": "^8.0.2",
     "next": "15.5.29",

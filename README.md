@@ -38,10 +38,10 @@ npm run dev
 `npm run make-puzzle -- [date]` asks an OpenAI model (`gpt-6.1-terra` by default, or `LGTM_MODEL`) for a draft. A draft only becomes a case when:
 
 1. It has the right shape, and the answer line is a line the PR added.
-2. Its test fails on the PR and passes on the fix. The script runs the test with vitest to check.
+2. Its test fails on the PR and passes on the fix. Locally the test runs with vitest. On Vercel it runs in a Vercel Sandbox with no network, since the code is written by a model.
 3. Its title does not repeat one of the last 14 cases.
 
-A draft that fails goes back to the model with the problems, up to 3 times. The proof failure is saved with the case, so the reveal shows real test output without running code.
+A draft that fails goes back to the model with the problems, up to 3 times. In production a Vercel Schedule runs this every hour and fills in today and tomorrow when they are missing. The proof failure is saved with the case, so the reveal shows real test output without running code.
 
 ## Branches and releases
 

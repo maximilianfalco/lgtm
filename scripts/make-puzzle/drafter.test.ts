@@ -19,10 +19,12 @@ const good: Draft = {
 const replying = (text: string) => {
   const prompts: unknown[] = [];
   const formats: unknown[] = [];
+  const signals: unknown[] = [];
   const model = new MockLanguageModelV4({
     doGenerate: async options => {
       prompts.push(options.prompt);
       formats.push(options.responseFormat);
+      signals.push(options.abortSignal);
       return {
         content: [{ type: 'text', text }],
         finishReason: { unified: 'stop', raw: undefined },
@@ -34,10 +36,17 @@ const replying = (text: string) => {
       };
     },
   });
-  return { model, prompts, formats };
+  return { model, prompts, formats, signals };
 };
 
 describe('aiDrafter', () => {
+  test('hands the deadline signal to the model call', async () => {
+    const { model, signals } = replying(JSON.stringify(good));
+    const deadline = new AbortController().signal;
+    await aiDrafter(model)('write a case', deadline);
+    expect(signals).toEqual([deadline]);
+  });
+
   test('sends the prompt and returns the draft the model wrote', async () => {
     const { model, prompts } = replying(JSON.stringify(good));
     expect(await aiDrafter(model)('write a puzzle')).toEqual(good);
