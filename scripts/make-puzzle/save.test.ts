@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import type { Puzzle } from '../../src/puzzle/puzzle';
 import { MemoryPuzzles } from '../../src/puzzle/store';
 import type { Draft } from './make';
+import type { TestRunner } from '../proof/prove';
 import { makeAndSave } from './save';
 
 const draft: Draft = {
@@ -37,6 +38,17 @@ describe('makeAndSave', { timeout: 60_000 }, () => {
     const drafter = vi.fn(async (_prompt: string) => draft);
     await makeAndSave('2026-11-17', { store: new MemoryPuzzles([...newer, neighbour]), drafter });
     expect(drafter.mock.calls[0][0]).toContain('- Account for leap years');
+  });
+
+  test('proves the draft with the runner it is given', async () => {
+    const files: string[] = [];
+    const run: TestRunner = async job => {
+      files.push(job.files['code.ts']);
+      return files.length === 1 ? { pass: false, output: 'AssertionError: expected 7 to be 10' } : { pass: true };
+    };
+    const saved = await makeAndSave('2026-12-02', { store: new MemoryPuzzles([yesterday]), drafter: async () => draft, run });
+    expect(files).toEqual([draft.after, draft.fixed]);
+    expect(saved.proof.failure).toBe('AssertionError: expected 7 to be 10');
   });
 
   test('refuses a day that has a case unless replace is set', async () => {

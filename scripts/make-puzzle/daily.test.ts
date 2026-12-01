@@ -40,4 +40,13 @@ describe('ensureUpcoming', () => {
     expect(asked).toEqual(['2026-12-01', '2026-12-02']);
     expect(result).toEqual({ made: ['2026-12-02'], failed: [{ date: '2026-12-01', error: 'model down' }] });
   });
+
+  test('a day another run made in the meantime is not a failure', async () => {
+    const store = new MemoryPuzzles();
+    const make = async (date: string) => {
+      await store.save(on(date));
+      throw new Error(`a puzzle for ${date} already exists`);
+    };
+    expect(await ensureUpcoming({ store, today: '2026-12-01', make })).toEqual({ made: [], failed: [] });
+  });
 });

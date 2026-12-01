@@ -72,6 +72,18 @@ describe('makePuzzle', { timeout: 60_000 }, () => {
     expect(prompts[1]).toContain('title "add PAGINATION helper " repeats a recent case');
   });
 
+  test('stops at the deadline instead of starting another draft', async () => {
+    const deadline = new AbortController();
+    const prompts: string[] = [];
+    const draft = async (prompt: string) => {
+      prompts.push(prompt);
+      deadline.abort(new Error('out of time'));
+      return { title: 'oops' };
+    };
+    await expect(makePuzzle(meta, draft, { signal: deadline.signal })).rejects.toThrow('out of time');
+    expect(prompts).toHaveLength(1);
+  });
+
   test('it gives up after three bad drafts', async () => {
     const bad = { ...good, answer: { line: 2, reason: 'bug' } };
     const { draft } = drafter(bad, bad, bad);
