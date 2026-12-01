@@ -5,7 +5,7 @@ import { aiDrafter, DEFAULT_MODEL } from './drafter';
 import { makePuzzle, type Drafter } from './make';
 import { puzzleMeta } from './meta';
 
-// Two weeks of titles, so the model does not repeat a topic it just used.
+// The 14 cases nearest the date, before or after, so a backfilled day avoids its neighbours too.
 const RECENT = 14;
 
 function openaiDrafter(model: string): Drafter {
@@ -25,7 +25,8 @@ export async function makeAndSave(
 ) {
   const puzzles = await store.all();
   const meta = puzzleMeta(puzzles, date, { replace });
-  const recentTitles = puzzles.slice(0, RECENT).map(p => p.title);
+  const away = (p: { date: string }) => Math.abs(Date.parse(p.date) - Date.parse(date));
+  const recentTitles = [...puzzles].sort((a, b) => away(a) - away(b)).slice(0, RECENT).map(p => p.title);
   log.info({ date, number: meta.number, model, replace }, 'drafting puzzle');
   const puzzle = await makePuzzle(meta, drafter ?? openaiDrafter(model), { recentTitles });
   await store.save(puzzle, { replace });

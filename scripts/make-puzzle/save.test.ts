@@ -31,6 +31,14 @@ describe('makeAndSave', { timeout: 60_000 }, () => {
     expect(drafter.mock.calls[0][0]).toContain('- Add pagination helper');
   });
 
+  test('when filling past days, tells the model the titles nearest in date, not just the newest', async () => {
+    const newer = Array.from({ length: 14 }, (_, i) => ({ date: `2026-12-${String(10 + i).padStart(2, '0')}`, number: 60 + i, title: `Newer ${i}` }) as Puzzle);
+    const neighbour = { date: '2026-11-16', number: 29, title: 'Account for leap years' } as Puzzle;
+    const drafter = vi.fn(async (_prompt: string) => draft);
+    await makeAndSave('2026-11-17', { store: new MemoryPuzzles([...newer, neighbour]), drafter });
+    expect(drafter.mock.calls[0][0]).toContain('- Account for leap years');
+  });
+
   test('refuses a day that has a case unless replace is set', async () => {
     const store = new MemoryPuzzles([yesterday]);
     await expect(makeAndSave('2026-12-01', { store, drafter: async () => draft })).rejects.toThrow('already exists');
