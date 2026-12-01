@@ -44,7 +44,11 @@ describe('case routes', () => {
   test('stats without a token have no percentile, and too few solvers say so', async () => {
     await play(30);
     const res = await stats(new Request('http://x'), params());
-    expect(await res.json()).toEqual({ status: 'too-few', solvers: 1 });
+    expect(await res.json()).toEqual({
+      status: 'too-few',
+      solvers: 1,
+      standings: [{ rank: 1, name: expect.stringMatching(/^Anonymous /), timeMs: 30_000, tries: 1, you: false }],
+    });
   });
 
   test('errors come back with their status code', async () => {

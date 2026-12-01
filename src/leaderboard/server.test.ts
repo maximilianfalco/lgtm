@@ -1,5 +1,6 @@
-import { describe, expect, test } from 'vitest';
-import { caseStats, openCase, submitResult } from './server';
+import { describe, expect, test, vi } from 'vitest';
+import { anonName } from './standings';
+import { caseStats, claimTimes, openCase, submitResult } from './server';
 import { MemoryStore } from './store';
 import { signToken } from './token';
 
@@ -88,5 +89,82 @@ describe('caseStats', () => {
     for (let i = 1; i <= 10; i++) await store.add(date, `other-${i}`, { timeMs: i * 20_000, tries: 1, solved: true });
     const foreign = signToken({ date: '2026-12-01', openedAt: noon, id: 'other-1' }, secret);
     expect(await caseStats(date, foreign, deps(noon, store))).toMatchObject({ percentile: null });
+  });
+});
+
+describe('players', () => {
+  const player = { id: 'user-1', username: 'falco' };
+
+  test('a logged in result is stored under the player and lists with their name', async () => {
+    const store = new MemoryStore();
+    const token = await open(store);
+    await submitResult(date, { token, ...solved }, { ...deps(noon + 5000, store), player });
+    const stats = await caseStats(date, token, deps(noon, store));
+    expect(stats.standings).toEqual([{ rank: 1, name: 'falco', timeMs: 5000, tries: 1, you: true }]);
+  });
+
+  test("a result from a save that belongs to another account is refused, and the player's slot stays free", async () => {
+    const store = new MemoryStore();
+    const token = await open(store);
+    expect(await submitResult(date, { token, ...solved, owner: 'alice' }, { ...deps(noon + 5000, store), player })).toEqual({
+      ok: false,
+      status: 403,
+      error: 'result belongs to another account',
+    });
+    const mine = await open(store);
+    expect(await submitResult(date, { token: mine, ...solved, owner: 'falco' }, { ...deps(noon + 6000, store), player })).toMatchObject({ ok: true });
+  });
+
+  test('a player who opens the case again on another device cannot post a second time', async () => {
+    const store = new MemoryStore();
+    const [first, second] = [await open(store), await open(store)];
+    await submitResult(date, { token: first, ...solved }, { ...deps(noon + 5000, store), player });
+    expect(await submitResult(date, { token: second, ...solved }, { ...deps(noon + 3000, store), player })).toEqual({
+      ok: false,
+      status: 409,
+      error: 'you already have a time today',
+    });
+  });
+
+  test('anonymous times show an animal name, and standings show before there are enough solvers', async () => {
+    const store = new MemoryStore();
+    await store.add(date, 'anon-1', { timeMs: 4000, tries: 1, solved: true });
+    const stats = await caseStats(date, null, deps(noon, store));
+    expect(stats).toMatchObject({ status: 'too-few', standings: [{ rank: 1, name: anonName('anon-1'), you: false }] });
+  });
+
+  test('claimTimes gives the anonymous times behind good tokens to the player, skips bad ones, and says which token the player owns per day', async () => {
+    const store = new MemoryStore();
+    const token = await open(store);
+    await submitResult(date, { token, ...solved }, deps(noon + 5000, store));
+    const forged = signToken({ date, openedAt: noon, id: 'x' }, 'wrong');
+    expect(await claimTimes(player, [token, forged, 'junk'], deps(noon, store))).toEqual({ [date]: token });
+    expect((await caseStats(date, null, deps(noon, store))).standings[0].name).toBe('falco');
+  });
+
+  test('claimTimes does bounded work: repeats count once, at most 40 tokens, and one ownership lookup per day', async () => {
+    const store = new MemoryStore();
+    const token = await open(store);
+    await submitResult(date, { token, ...solved }, deps(noon + 5000, store));
+    const claim = vi.spyOn(store, 'claim');
+    const owned = vi.spyOn(store, 'ownedId');
+    const list = vi.spyOn(store, 'list');
+    expect(await claimTimes(player, Array(1000).fill(token), deps(noon, store))).toEqual({ [date]: token });
+    expect(claim).toHaveBeenCalledTimes(1);
+    expect(owned).toHaveBeenCalledTimes(1);
+    expect(list).not.toHaveBeenCalled();
+    const many = Array.from({ length: 100 }, (_, i) => signToken({ date, openedAt: noon, id: `id-${i}` }, secret));
+    claim.mockClear();
+    await claimTimes(player, many, deps(noon, store));
+    expect(claim).toHaveBeenCalledTimes(40);
+  });
+
+  test('when the player already owns a time for the day, claimTimes names that token, not the losing one', async () => {
+    const store = new MemoryStore();
+    const [won, lost] = [await open(store), await open(store)];
+    await submitResult(date, { token: won, ...solved }, deps(noon + 5000, store));
+    await submitResult(date, { token: lost, ...solved }, deps(noon + 6000, store));
+    expect(await claimTimes(player, [won], deps(noon, store))).toEqual({ [date]: won });
+    expect(await claimTimes(player, [lost, won], deps(noon, store))).toEqual({ [date]: won });
   });
 });
