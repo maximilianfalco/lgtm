@@ -1,6 +1,6 @@
-name: Promote next to main
+name: Promote staging to main
 
-# Run by hand from the Actions tab. Moves main up to next, and Vercel deploys main to production.
+# Run by hand from the Actions tab. Moves main up to staging, and Vercel deploys main to production.
 on:
   workflow_dispatch:
 
@@ -13,19 +13,19 @@ jobs:
       # The deploy key is the only actor main-rule lets push, and unlike GITHUB_TOKEN it can push workflow changes.
       - uses: actions/checkout@v4
         with:
-          ref: next
+          ref: staging
           fetch-depth: 0
           ssh-key: ${{ secrets.PROMOTE_DEPLOY_KEY }}
 
-      - name: Fast-forward main to next
+      - name: Fast-forward main to staging
         run: |
           git fetch origin main
           if ! git merge-base --is-ancestor origin/main HEAD; then
-            echo "::error::main has commits that next does not. Get them into next first."
+            echo "::error::main has commits that staging does not. Get them into staging first."
             exit 1
           fi
           if [ "$(git rev-parse origin/main)" = "$(git rev-parse HEAD)" ]; then
-            echo "main is already at next ($(git rev-parse --short HEAD)). Nothing to promote."
+            echo "main is already at staging ($(git rev-parse --short HEAD)). Nothing to promote."
             exit 0
           fi
           echo "Promoting $(git log --oneline origin/main..HEAD | wc -l | tr -d ' ') commits:"
