@@ -1,6 +1,6 @@
 import type { PostHogConfig } from 'posthog-js';
 
-const US_HOST = 'https://us.i.posthog.com';
+export const POSTHOG_US_HOST = 'https://us.i.posthog.com';
 
 /** PostHog's init settings, or null without a key (local dev). Events go through our own /ingest so ad blockers drop fewer. */
 export function posthogOptions({ key, host, environment }: { key?: string; host?: string; environment?: string }) {
@@ -13,7 +13,7 @@ export function posthogOptions({ key, host, environment }: { key?: string; host?
 
 /** The /ingest proxy. Static assets need their own rule, and it must come first. */
 export function posthogRewrites(host: string | undefined) {
-  const api = host || US_HOST;
+  const api = host || POSTHOG_US_HOST;
   return [
     { source: '/ingest/static/:path*', destination: `${api.replace('.i.posthog.com', '-assets.i.posthog.com')}/static/:path*` },
     { source: '/ingest/:path*', destination: `${api}/:path*` },
