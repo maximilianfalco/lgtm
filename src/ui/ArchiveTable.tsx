@@ -1,7 +1,6 @@
 'use client';
 
 import Link from 'next/link';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
 import { useRef, useState } from 'react';
 import { elapsedMs, formatTime, type Difficulty, type Game } from '@/game/game';
 import { LANGUAGES, type LanguageId } from '@/languages';
@@ -9,6 +8,7 @@ import { useSave } from '@/storage/useSave';
 import { Button, ButtonLink, Eyebrow, Stamp, TrySquares } from './bits';
 import { Icon } from './icons';
 import { HowToPlay } from './modals';
+import { pageList, paginate } from './paging';
 
 type Case = { number: number; date: string; title: string; difficulty: Difficulty; language: LanguageId };
 type Outcome = 'solved' | 'missed' | 'unopened';
@@ -19,13 +19,17 @@ const filed = (date: string) =>
 
 const outcome = (game?: Game): Outcome => (game?.status === 'solved' ? 'solved' : game?.status === 'missed' ? 'missed' : 'unopened');
 
-// One row is about this tall. measureElement corrects it, the guess only places rows before they render.
-const ROW_PX = 49;
+const PAGE_SIZE = 20;
+const PAGER_BUTTON =
+  'min-w-9 rounded-md border px-2.5 py-1.5 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-line';
+const PAGER_IDLE = `${PAGER_BUTTON} border-line bg-surface hover:border-ink-faint`;
+const PAGER_CURRENT = `${PAGER_BUTTON} border-ink bg-accent-soft font-semibold shadow-[0_2px_0_var(--color-ink)]`;
 
 export function ArchiveTable({ cases, today }: { cases: Case[]; today: string }) {
   const save = useSave();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
+  const [pageAsked, setPage] = useState(1);
   const [howTo, setHowTo] = useState(false);
   // Today's daily game wins, then a replay of an old case.
   const gameFor = (c: Case) => save.daily[c.date]?.[c.language] ?? save.replays[c.date]?.[c.language];
@@ -34,15 +38,12 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
   const shown = cases.filter(
     c => (filter === 'all' || outcome(gameFor(c)) === filter) && `#${c.number} ${c.title}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const listRef = useRef<HTMLDivElement>(null);
-  // Only rows near the viewport render. The server gets a first screen of rows from initialRect, so the html still has links.
-  const rows = useWindowVirtualizer({
-    count: shown.length,
-    estimateSize: () => ROW_PX,
-    overscan: 8,
-    scrollMargin: listRef.current?.offsetTop ?? 0,
-    initialRect: { width: 960, height: 900 },
-  });
+  const { items: rows, page, pages } = paginate(shown, pageAsked, PAGE_SIZE);
+  const tableRef = useRef<HTMLDivElement>(null);
+  const goTo = (next: number) => {
+    setPage(next);
+    tableRef.current?.scrollIntoView({ block: 'nearest' });
+  };
   const filters: [Filter, string][] = [
     ['all', 'All'],
     ['solved', `Solved ${counts.solved}`],
@@ -85,7 +86,10 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
             <button
               key={value}
               type="button"
-              onClick={() => setFilter(value)}
+              onClick={() => {
+                setFilter(value);
+                setPage(1);
+              }}
               className={`rounded-md border px-3 py-1.5 text-sm ${filter === value ? 'border-ink bg-accent-soft font-semibold shadow-[0_2px_0_var(--color-ink)] hover:shadow-[0_3px_0_var(--color-ink)]' : 'border-line bg-surface hover:border-ink-faint'}`}
             >
               {label}
@@ -98,13 +102,16 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
             type="search"
             aria-label="Search cases"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => {
+              setQuery(e.target.value);
+              setPage(1);
+            }}
             placeholder="Search cases"
             className="w-40 bg-transparent outline-none max-md:flex-1"
           />
         </label>
       </div>
-      <div className="overflow-hidden rounded-lg border border-line bg-surface">
+      <div ref={tableRef} className="scroll-mt-4 overflow-hidden rounded-lg border border-line bg-surface">
         <div className="grid grid-cols-[56px_1fr_auto] gap-3 border-b border-line bg-surface-sunk px-4 py-2 font-mono text-xs text-ink-muted md:grid-cols-[56px_100px_1fr_50px_70px_160px]">
           <span>case</span>
           <span className="max-md:hidden">filed</span>
@@ -113,19 +120,15 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
           <span className="max-md:hidden">level</span>
           <span className="text-right">your result</span>
         </div>
-        <div ref={listRef} className="relative" style={{ height: rows.getTotalSize() }}>
-          {rows.getVirtualItems().map(item => {
-            const c = shown[item.index];
+        <div>
+          {rows.map((c, index) => {
             const game = gameFor(c);
             const result = outcome(game);
             return (
               <Link
                 key={c.date}
-                ref={rows.measureElement}
-                data-index={item.index}
                 href={c.date === today ? '/case' : `/archive/${c.date}`}
-                style={{ transform: `translateY(${item.start - rows.options.scrollMargin}px)` }}
-                className={`absolute inset-x-0 top-0 grid grid-cols-[56px_1fr_auto] items-center gap-3 px-4 py-3 hover:bg-surface-sunk md:grid-cols-[56px_100px_1fr_50px_70px_160px] ${item.index < shown.length - 1 ? 'border-b border-line' : ''}`}
+                className={`grid grid-cols-[56px_1fr_auto] items-center gap-3 px-4 py-3 hover:bg-surface-sunk md:grid-cols-[56px_100px_1fr_50px_70px_160px] ${index < rows.length - 1 ? 'border-b border-line' : ''}`}
               >
                 <span className="font-mono font-bold">#{c.number}</span>
                 <span className="font-mono text-xs text-ink-muted max-md:hidden">{filed(c.date)}</span>
@@ -152,6 +155,34 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
           </p>
         )}
       </div>
+      {pages > 1 && (
+        <nav aria-label="Archive pages" className="mt-3 flex flex-wrap items-center justify-center gap-1 font-mono text-sm">
+          <button type="button" onClick={() => goTo(page - 1)} disabled={page === 1} className={PAGER_IDLE}>
+            Prev
+          </button>
+          {pageList(page, pages).map((p, i) =>
+            p === 'gap' ? (
+              <span key={`gap-${i}`} className="px-1 text-ink-muted">
+                …
+              </span>
+            ) : (
+              <button
+                key={p}
+                type="button"
+                onClick={() => goTo(p)}
+                aria-label={`Page ${p}`}
+                aria-current={p === page ? 'page' : undefined}
+                className={p === page ? PAGER_CURRENT : PAGER_IDLE}
+              >
+                {p}
+              </button>
+            ),
+          )}
+          <button type="button" onClick={() => goTo(page + 1)} disabled={page === pages} className={PAGER_IDLE}>
+            Next
+          </button>
+        </nav>
+      )}
       <p className="mt-3 font-mono text-xs text-ink-muted">Old cases can be played any time. They do not change your streak.</p>
     </main>
   );
