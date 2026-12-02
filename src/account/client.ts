@@ -16,27 +16,26 @@ const DRAIN_TRIES = 25;
 const REQUEST_MS = 15_000;
 const LOADING: Account = { status: 'loading' };
 
-let account: Account = LOADING;
-const listeners = new Set<() => void>();
-let started = false;
+/** Who this tab is logged in as. Components read it through `useAccount`. */
+const me: { account: Account; started: boolean; listeners: Set<() => void> } = { account: LOADING, started: false, listeners: new Set() };
 
-// The save and ranked tokens the server last sent back. Only a real change is pushed, and new tokens refetch the boards.
-let synced = '';
-let syncedRanked = '';
-let queue: Promise<unknown> = Promise.resolve();
-let pushTimer: ReturnType<typeof setTimeout> | undefined;
-let pushFailures = 0;
+/** The save and ranked tokens the server last sent back (so only real changes go up), the push queue and its retries. */
+const pushes: { synced: string; ranked: string; queue: Promise<unknown>; timer?: ReturnType<typeof setTimeout>; failures: number } = {
+  synced: '',
+  ranked: '',
+  queue: Promise.resolve(),
+  failures: 0,
+};
 
-let checking: Promise<Who> | undefined;
-let checkFailures = 0;
-// Goes up on every log in and log out, so a check or login that started before one is ignored.
-let session = 0;
-// While logging out nothing new is pushed, so a late reply can't bring the old save back.
-let leaving = false;
+/** The account check in flight, so callers share one request, and its retries. */
+const checks: { running?: Promise<Who>; failures: number } = { failures: 0 };
+
+/** `session` goes up on every log in and log out, so work that started before one is ignored. While `leaving`, nothing new goes up. */
+const guard: { session: number; leaving: boolean } = { session: 0, leaving: false };
 
 function setAccount(next: Account) {
-  account = next;
-  listeners.forEach(listener => listener());
+  me.account = next;
+  me.listeners.forEach(listener => listener());
 }
 
 // The client and server merges order keys differently, so saves are compared as json with sorted keys.
@@ -58,14 +57,14 @@ const blankSave = (save: Save, owner?: string): Save => ({ ...emptySave(), setti
 /** Logged out here or by the server: the device forgets the account's progress, so the next person starts fresh. */
 function clearDevice() {
   setAccount({ status: 'out' });
-  synced = '';
-  syncedRanked = '';
+  pushes.synced = '';
+  pushes.ranked = '';
   updateSave(save => blankSave(save));
 }
 
 /** Marks the device as this account's. Progress from no account joins it, progress from another account does not. */
 function adopt(username: string, login?: string) {
-  if (currentSave().owner !== username) syncedRanked = '';
+  if (currentSave().owner !== username) pushes.ranked = '';
   updateSave(save => {
     const owned = save.owner === username ? save : save.owner ? blankSave(save, username) : { ...save, owner: username };
     return login ? { ...owned, login } : owned;
@@ -75,7 +74,7 @@ function adopt(username: string, login?: string) {
 
 /** A new login. Its fresh login id makes every reply and check that started before it stale, in every tab. */
 function startSession(username: string) {
-  session++;
+  guard.session++;
   adopt(username, crypto.randomUUID());
 }
 
@@ -99,31 +98,31 @@ const sendJson = (url: string, method: 'POST' | 'PUT', body: unknown) =>
 const backoff = (failures: number) => Math.min(RETRY_MS * 2 ** failures, MAX_RETRY_MS);
 
 function pushIn(ms: number) {
-  clearTimeout(pushTimer);
-  pushTimer = setTimeout(() => void sync(), ms);
+  clearTimeout(pushes.timer);
+  pushes.timer = setTimeout(() => void sync(), ms);
 }
 
 function retryLater(): false {
-  if (!leaving && account.status === 'in') pushIn(backoff(pushFailures++));
+  if (!guard.leaving && me.account.status === 'in') pushIn(backoff(pushes.failures++));
   return false;
 }
 
 /** Takes in the merged save. It merges into what is here now, so a move made while the request was out is kept and pushed next. */
 function takeSynced(save: Save, owner: string) {
-  pushFailures = 0;
-  synced = serverPart(save);
+  pushes.failures = 0;
+  pushes.synced = serverPart(save);
   updateSave(local => ({ ...mergeSaves(local, save), owner, ...(local.login && { login: local.login }) }));
   const ranked = sortedJson(save.ranked);
-  if (ranked !== syncedRanked) {
-    syncedRanked = ranked;
+  if (ranked !== pushes.ranked) {
+    pushes.ranked = ranked;
     forgetBoards();
   }
 }
 
 /** Sends the save and takes the merged one back. True when the account has everything this device sent. */
 async function push(): Promise<boolean> {
-  if (account.status !== 'in') return false;
-  const owner = account.username;
+  if (me.account.status !== 'in') return false;
+  const owner = me.account.username;
   try {
     const { res, body } = await sendJson('/api/account/progress', 'PUT', { save: currentSave() });
     // Checked after the body is in: the device may have moved to another account (here or in another tab) meanwhile.
@@ -144,20 +143,21 @@ async function push(): Promise<boolean> {
 
 /** Pushes the save after the pushes before it are done, so replies never land out of order. */
 export function sync() {
-  const run = queue.then(push);
-  queue = run;
+  const run = pushes.queue.then(push);
+  pushes.queue = run;
   return run;
 }
 
 /** Runs on every save change, in this tab or another one. */
 function onSaveChange() {
   const save = currentSave();
+  const { account } = me;
   // Another tab logged in, so this logged out tab asks the server instead of playing on unsynced.
   if (account.status === 'out' && save.owner) return void loadAccount();
-  if (leaving || account.status !== 'in') return;
+  if (guard.leaving || account.status !== 'in') return;
   // Another tab logged out or into someone else, so ask the server who this is now.
   if (save.owner !== account.username) return void loadAccount();
-  if (serverPart(save) !== synced) pushIn(PUSH_DELAY_MS);
+  if (serverPart(save) !== pushes.synced) pushIn(PUSH_DELAY_MS);
 }
 
 /** The logged in username, or null for nobody. Throws when the server can't be asked. */
@@ -168,25 +168,25 @@ async function whoIsIn(): Promise<string | null> {
 }
 
 async function check(): Promise<Who> {
-  const [at, mark] = [session, deviceMark()];
+  const [session, mark] = [guard.session, deviceMark()];
   let username: string | null;
   try {
     username = await whoIsIn();
   } catch {
     // Not knowing is not the same as logged out, so the device keeps its save and asks again later.
-    if (at === session) {
-      if (account.status === 'loading') setAccount({ status: 'out' });
-      setTimeout(() => void loadAccount(), backoff(checkFailures++));
+    if (session === guard.session) {
+      if (me.account.status === 'loading') setAccount({ status: 'out' });
+      setTimeout(() => void loadAccount(), backoff(checks.failures++));
     }
     return 'unknown';
   }
-  if (at !== session) return 'unknown';
+  if (session !== guard.session) return 'unknown';
   // Another tab logged in or out while this was out, so the answer is old. Ask again once this check is done.
   if (deviceMark() !== mark) {
     setTimeout(() => void loadAccount(), 0);
     return 'unknown';
   }
-  checkFailures = 0;
+  checks.failures = 0;
   if (!username) {
     if (currentSave().owner) clearDevice();
     else setAccount({ status: 'out' });
@@ -199,47 +199,47 @@ async function check(): Promise<Who> {
 }
 
 /** Asks the server who is logged in. A session that ended clears the account's progress from the device. */
-export const loadAccount = (): Promise<Who> => (checking ??= check().finally(() => (checking = undefined)));
+export const loadAccount = (): Promise<Who> => (checks.running ??= check().finally(() => (checks.running = undefined)));
 
 /** Starts watching the save and asks who is logged in. Runs once, on the first subscriber. */
 export function startAccount() {
-  if (started) return;
-  started = true;
+  if (me.started) return;
+  me.started = true;
   subscribeSave(onSaveChange);
   void loadAccount();
 }
 
 function subscribe(listener: () => void) {
-  listeners.add(listener);
+  me.listeners.add(listener);
   startAccount();
   return () => {
-    listeners.delete(listener);
+    me.listeners.delete(listener);
   };
 }
 
-export const currentAccount = () => account;
+export const currentAccount = () => me.account;
 /** True while a logout is in flight. The account modal stays open until then, since a move made meanwhile would be cleared. */
-export const loggingOut = () => leaving;
+export const loggingOut = () => guard.leaving;
 export const useAccount = () => useSyncExternalStore(subscribe, currentAccount, () => LOADING);
 
 // The cookie may have landed even when the reply did not, so ask the server.
 // A check already out started before this login, so it is waited out and a fresh one asked.
 async function recoverLogin(error: string) {
-  await checking;
-  if ((await loadAccount()) !== 'in' || account.status !== 'in') return error;
-  startSession(account.username);
+  await checks.running;
+  if ((await loadAccount()) !== 'in' || me.account.status !== 'in') return error;
+  startSession(me.account.username);
   return null;
 }
 
 /** Logs in or signs up, then joins this device's progress into the account. Returns an error to show, or null. */
 export async function enter(kind: 'login' | 'signup', username: string, password: string): Promise<string | null> {
-  const [at, mark] = [session, deviceMark()];
+  const [session, mark] = [guard.session, deviceMark()];
   try {
     const { res, body } = await sendJson(`/api/account/${kind}`, 'POST', { username, password });
     if (!res.ok && typeof body?.error === 'string') return body.error;
     if (typeof body?.username !== 'string') return recoverLogin('Something went wrong. Try again.');
     // Another login or logout finished while this was out, so the cookie may not be ours. The server knows who is in.
-    if (at !== session || deviceMark() !== mark) {
+    if (session !== guard.session || deviceMark() !== mark) {
       void loadAccount();
       return null;
     }
@@ -255,7 +255,7 @@ export async function enter(kind: 'login' | 'signup', username: string, password
 async function drain(mark: string): Promise<boolean> {
   for (let i = 0; i < DRAIN_TRIES && deviceMark() === mark; i++) {
     if (!(await sync())) return false;
-    if (serverPart(currentSave()) === synced) return true;
+    if (serverPart(currentSave()) === pushes.synced) return true;
   }
   return false;
 }
@@ -265,8 +265,8 @@ const confirmOut = async (error: string) => ((await loadAccount()) === 'out' ? n
 
 /** Sends the last changes, logs out, then clears this device so the next person starts fresh. Returns an error to show, or null. */
 export async function leave(): Promise<string | null> {
-  clearTimeout(pushTimer);
-  leaving = true;
+  clearTimeout(pushes.timer);
+  guard.leaving = true;
   // Read before the last sync, so a login another tab makes during it is seen and its session kept.
   const mark = deviceMark();
   try {
@@ -280,9 +280,9 @@ export async function leave(): Promise<string | null> {
     // The session may have ended even if the reply was lost, so ask instead of playing on a dead session.
     if (!out?.res.ok) return confirmOut('Could not log out. Try again.');
   } finally {
-    leaving = false;
+    guard.leaving = false;
   }
-  session++;
+  guard.session++;
   // Another tab may have logged in meanwhile. Its save is not this logout's to clear.
   if (deviceMark() === mark) clearDevice();
   else void loadAccount();
