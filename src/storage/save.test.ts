@@ -165,6 +165,12 @@ describe('parseSave', () => {
     expect(parseSave({ ...emptySave(), owner: 7 })).not.toHaveProperty('owner');
   });
 
+  test("keeps the file of a try in one of the pr's other files, and drops a game whose try file is not text", () => {
+    const missed = { ...solved, tries: [{ file: 'web/profile.ts', line: 3, reason: 'bug', hit: false }] };
+    const raw = { ...emptySave(), daily: { '2026-12-01': { typescript: missed } }, replays: { '2026-11-01': { typescript: { ...missed, tries: [{ ...missed.tries[0], file: 7 }] } } } };
+    expect(parseSave(raw)).toEqual({ ...emptySave(), daily: { '2026-12-01': { typescript: missed } } });
+  });
+
   test('drops broken games, tokens and settings, and keeps the good ones', () => {
     const raw = {
       version: 1,

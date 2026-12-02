@@ -36,7 +36,8 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 
 const STATUSES = new Set(['unopened', 'playing', 'solved', 'missed']);
 const isTime = (v: unknown) => v === undefined || typeof v === 'number';
-const isTry = (t: unknown) => isRecord(t) && typeof t.line === 'number' && typeof t.reason === 'string' && typeof t.hit === 'boolean';
+const isTry = (t: unknown) =>
+  isRecord(t) && (t.file === undefined || typeof t.file === 'string') && typeof t.line === 'number' && typeof t.reason === 'string' && typeof t.hit === 'boolean';
 const isGame = (g: unknown): g is Game =>
   isRecord(g) && STATUSES.has(g.status as string) && Array.isArray(g.tries) && g.tries.every(isTry) && Number.isInteger(g.leadsUsed) && isTime(g.openedAt) && isTime(g.closedAt);
 const isToken = (r: unknown): r is Ranked[string] => isRecord(r) && typeof r.token === 'string' && typeof r.sent === 'boolean';
