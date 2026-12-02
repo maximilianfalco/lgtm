@@ -2,7 +2,10 @@ import { diffLines } from 'diff';
 import type { Difficulty, Guess } from '@/game/game';
 import type { LanguageId } from '@/languages';
 
-// `answer.line` is a line number in `after`, the PR's version of the file.
+/** A file the PR touches besides the one with the bug. It has no fix, since only the bug's line changes. */
+export type OtherFile = { file: string; before: string; after: string };
+
+// `answer.line` is a line number in `after`, the PR's version of the file with the bug.
 export type Puzzle = {
   number: number;
   date: string;
@@ -14,6 +17,8 @@ export type Puzzle = {
   before: string;
   after: string;
   fixed: string;
+  // A multi-file PR's other files. Left out for a one-file PR.
+  otherFiles?: OtherFile[];
   test: string;
   answer: Guess;
   comment: string;

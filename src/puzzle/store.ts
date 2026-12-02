@@ -1,8 +1,8 @@
 import { prismaFor } from '@/db/client';
-import type { Puzzle as Row } from '@/generated/prisma/client';
+import type { Prisma, Puzzle as Row } from '@/generated/prisma/client';
 import type { Difficulty, Reason } from '@/game/game';
 import type { LanguageId } from '@/languages';
-import type { Puzzle } from './puzzle';
+import type { OtherFile, Puzzle } from './puzzle';
 
 /** What a list of cases shows. Reading only these keeps the archive cheap as it grows. */
 export type CaseSummary = Pick<Puzzle, 'number' | 'date' | 'title' | 'difficulty' | 'language'>;
@@ -45,16 +45,19 @@ export class MemoryPuzzles implements PuzzleStore {
   }
 }
 
-const toRow = ({ answer, leads, proof, ...rest }: Puzzle): Omit<Row, 'createdAt'> => ({
+const toRow = ({ answer, leads, proof, otherFiles = [], ...rest }: Puzzle): Prisma.PuzzleCreateInput => ({
   ...rest,
+  otherFiles,
   answerLine: answer.line,
   answerReason: answer.reason,
   leads,
   proofFailure: proof.failure,
 });
 
-const fromRow = ({ answerLine, answerReason, leads, proofFailure, createdAt: _, language, difficulty, ...rest }: Row): Puzzle => ({
+// A one-file case reads back without `otherFiles`, the same as it was saved.
+const fromRow = ({ answerLine, answerReason, leads, proofFailure, createdAt: _, language, difficulty, otherFiles, ...rest }: Row): Puzzle => ({
   ...rest,
+  ...((otherFiles as OtherFile[]).length && { otherFiles: otherFiles as OtherFile[] }),
   language: language as LanguageId,
   difficulty: difficulty as Difficulty,
   answer: { line: answerLine, reason: answerReason as Reason },

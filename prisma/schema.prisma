@@ -70,6 +70,8 @@ model Puzzle {
   before       String
   after        String
   fixed        String
+  // The rest of a multi-file PR. Each is { file, before, after }. The bug and its fix are always in `file`.
+  otherFiles   Json     @default("[]") @map("other_files")
   test         String
   answerLine   Int      @map("answer_line") @db.SmallInt
   answerReason String   @map("answer_reason")
