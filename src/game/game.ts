@@ -57,7 +57,22 @@ export function shareText(
   return `${header}\n${squares} ${tail}\n⏱ ${formatTime(elapsedMs(game, game.closedAt ?? 0))}${leads}`;
 }
 
+// Days before this were made on a weekday schedule and keep it. From here on the difficulty is drawn by date.
+const DRAWN_FROM = '2026-12-04';
 // Mon and Tue easy, Wed and Thu medium, Fri hard, the weekend medium.
 const BY_WEEKDAY: Difficulty[] = ['medium', 'easy', 'easy', 'medium', 'medium', 'hard', 'medium'];
+// Half easy, a quarter medium, a quarter hard.
+const DRAW: Difficulty[] = ['easy', 'easy', 'medium', 'hard'];
 
-export const difficultyFor = (date: string): Difficulty => BY_WEEKDAY[new Date(`${date}T00:00:00Z`).getUTCDay()];
+// FNV-1a with a final mix, so one date always draws the same difficulty and a rerun agrees.
+function hashDate(date: string) {
+  let h = 0x811c9dc5;
+  for (const ch of date) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193);
+  h = Math.imul(h ^ (h >>> 16), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  return (h ^ (h >>> 16)) >>> 0;
+}
+
+/** The difficulty of a day's case. It looks random to players but is fixed per date. */
+export const difficultyFor = (date: string): Difficulty =>
+  date < DRAWN_FROM ? BY_WEEKDAY[new Date(`${date}T00:00:00Z`).getUTCDay()] : DRAW[hashDate(date) % DRAW.length];

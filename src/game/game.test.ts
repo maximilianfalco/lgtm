@@ -119,14 +119,30 @@ describe('shareText', () => {
 
 describe('difficultyFor', () => {
   test.each([
+    ['2026-11-27', 'hard'],
+    ['2026-11-28', 'medium'],
     ['2026-11-30', 'easy'],
     ['2026-12-01', 'easy'],
     ['2026-12-02', 'medium'],
     ['2026-12-03', 'medium'],
-    ['2026-12-04', 'hard'],
-    ['2026-12-05', 'medium'],
-    ['2026-12-06', 'medium'],
-  ] as const)('%s is %s', (date, difficulty) => {
+  ] as const)('days already made keep the weekday schedule: %s is %s', (date, difficulty) => {
     expect(difficultyFor(date)).toBe(difficulty);
+  });
+
+  test('from 2026-12-04 a date always draws the same difficulty', () => {
+    expect(difficultyFor('2027-03-15')).toBe(difficultyFor('2027-03-15'));
+  });
+
+  test('from 2026-12-04 about half the days are easy, a quarter medium and a quarter hard', () => {
+    const days = Array.from({ length: 2000 }, (_, i) => new Date(Date.UTC(2026, 11, 4 + i)).toISOString().slice(0, 10));
+    const share = (d: string) => days.filter(day => difficultyFor(day) === d).length / days.length;
+    expect(share('easy')).toBeCloseTo(0.5, 1);
+    expect(share('medium')).toBeCloseTo(0.25, 1);
+    expect(share('hard')).toBeCloseTo(0.25, 1);
+  });
+
+  test('from 2026-12-04 the draw does not follow the weekday', () => {
+    const fridays = Array.from({ length: 50 }, (_, i) => new Date(Date.UTC(2026, 11, 4 + 7 * i)).toISOString().slice(0, 10));
+    expect(new Set(fridays.map(difficultyFor)).size).toBe(3);
   });
 });
