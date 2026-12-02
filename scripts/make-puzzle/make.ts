@@ -5,6 +5,7 @@ import { puzzleProblems, type Puzzle } from '../../src/puzzle/puzzle';
 import { log } from '../../src/log/log';
 import { prove, type TestRunner } from '../proof/prove';
 import { RUNNERS } from '../proof/runners';
+import { KINDS } from './kinds';
 
 export const DraftSchema = z.object({
   title: z.string(),
@@ -27,17 +28,23 @@ type Meta = { number: number; date: string; language: LanguageId };
 
 const TRIES = 3;
 
+/** A recent case: its title, and the buggy line when it has one. */
+export type Recent = { title: string; bug?: string };
+
 const HOW_HARD: Record<Difficulty, string> = {
-  easy: 'an obvious bug a junior dev would catch, like an off-by-one or a wrong operator',
-  medium: 'a bug that needs a moment of thought, like a cache key missing a field or a wrong default',
-  hard: 'a subtle bug, like a race, a mutation of shared state, or a security hole that looks fine',
+  easy: 'an obvious bug a junior dev would catch',
+  medium: 'a bug that needs a moment of thought',
+  hard: 'a subtle bug that looks fine',
 };
 
-function prompt(language: LanguageId, difficulty: Difficulty, problems: string[], recentTitles: string[]): string {
+
+const bugKind = (difficulty: Difficulty, number: number) => KINDS[difficulty][(number - 1) % KINDS[difficulty].length];
+
+function prompt({ language, number }: Meta, difficulty: Difficulty, problems: string[], recent: Recent[]): string {
   const { label } = LANGUAGES[language];
   const runner = RUNNERS[language];
   return [
-    `Write a small ${label} pull request for a code review puzzle. The PR adds one real bug: ${HOW_HARD[difficulty]}.`,
+    `Write a small ${label} pull request for a code review puzzle. The PR adds one real bug, ${HOW_HARD[difficulty]}: ${bugKind(difficulty, number)}.`,
     'Return JSON with these fields:',
     '- title, description: the PR as its author would write it. Do not hint at the bug.',
     '- file: a plausible file path.',
@@ -49,7 +56,7 @@ function prompt(language: LanguageId, difficulty: Difficulty, problems: string[]
     '- comment: the review comment a good reviewer leaves on that line, short and kind.',
     '- leads: exactly 2 hints. The first is vague and points at the area, the second is sharper. Neither names the line.',
     'Use only the standard library. No real people, companies or customer data.',
-    ...(recentTitles.length ? ['Recent cases. Pick a different topic and a different kind of bug:', ...recentTitles.map(t => `- ${t}`)] : []),
+    ...(recent.length ? ['Recent cases. Pick a different topic and a different bug:', ...recent.map(r => `- ${r.title}${r.bug ? `, bug line: \`${r.bug}\`` : ''}`)] : []),
     ...(problems.length ? ['Your last draft was rejected. Fix these problems:', ...problems.map(p => `- ${p}`)] : []),
   ].join('\n');
 }
@@ -60,21 +67,21 @@ const sameTitle = (a: string, b: string) => a.trim().toLowerCase() === b.trim().
 export async function makePuzzle(
   meta: Meta,
   draft: Drafter,
-  { recentTitles = [] as string[], run, signal }: { recentTitles?: string[]; run?: TestRunner; signal?: AbortSignal } = {},
+  { recent = [] as Recent[], run, signal }: { recent?: Recent[]; run?: TestRunner; signal?: AbortSignal } = {},
 ): Promise<Puzzle> {
   const difficulty = difficultyFor(meta.date);
   let problems: string[] = [];
   for (let attempt = 1; attempt <= TRIES; attempt++) {
     signal?.throwIfAborted();
     if (attempt > 1) log.warn({ date: meta.date, attempt: attempt - 1, problems }, 'draft rejected');
-    const parsed = DraftSchema.safeParse(await draft(prompt(meta.language, difficulty, problems, recentTitles), signal));
+    const parsed = DraftSchema.safeParse(await draft(prompt(meta, difficulty, problems, recent), signal));
     if (!parsed.success) {
       problems = parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
       continue;
     }
     const puzzle = { ...parsed.data, ...meta, difficulty };
     problems = puzzleProblems(puzzle);
-    if (recentTitles.some(t => sameTitle(t, puzzle.title))) problems.push(`title "${puzzle.title}" repeats a recent case. Pick a new topic`);
+    if (recent.some(r => sameTitle(r.title, puzzle.title))) problems.push(`title "${puzzle.title}" repeats a recent case. Pick a new topic`);
     if (problems.length) continue;
     const proof = await prove(puzzle, run, signal);
     if (proof.ok) {

@@ -58,16 +58,31 @@ describe('makePuzzle', { timeout: 60_000 }, () => {
     expect(prompts[1]).toMatch(/leads/);
   });
 
-  test('the prompt lists recent titles so the model picks a new topic', async () => {
+  test('the prompt lists recent cases with their buggy line, so the model picks a new topic and a new bug', async () => {
     const { draft, prompts } = drafter(good);
-    await makePuzzle(meta, draft, { recentTitles: ['Add pagination helper', 'Add a chunking utility'] });
-    expect(prompts[0]).toContain('- Add pagination helper');
-    expect(prompts[0]).toContain('- Add a chunking utility');
+    await makePuzzle(meta, draft, {
+      recent: [
+        { title: 'Add pagination helper', bug: 'if (page > total) return [];' },
+        { title: 'Add a chunking utility', bug: 'for (let i = 0; i <= items.length; i += size) {' },
+      ],
+    });
+    expect(prompts[0]).toContain('- Add pagination helper, bug line: `if (page > total) return [];`');
+    expect(prompts[0]).toContain('- Add a chunking utility, bug line: `for (let i = 0; i <= items.length; i += size) {`');
+  });
+
+  test('back to back cases are asked for different kinds of bug', async () => {
+    const kinds = new Set<string>();
+    for (const number of [1, 2, 3, 4, 5]) {
+      const { draft, prompts } = drafter(good);
+      await makePuzzle({ ...meta, number, date: '2026-11-30' }, draft);
+      kinds.add(prompts[0].split('\n')[0]);
+    }
+    expect(kinds.size).toBe(5);
   });
 
   test('a draft that repeats a recent title is sent back', async () => {
     const { draft, prompts } = drafter({ ...good, title: 'add PAGINATION helper ' }, good);
-    await makePuzzle(meta, draft, { recentTitles: ['Add pagination helper'] });
+    await makePuzzle(meta, draft, { recent: [{ title: 'Add pagination helper' }] });
     expect(prompts).toHaveLength(2);
     expect(prompts[1]).toContain('title "add PAGINATION helper " repeats a recent case');
   });
