@@ -21,7 +21,7 @@ import {
 import { recordStats } from '@/game/record';
 import { LANGUAGES } from '@/languages';
 import { openRound, reportResult } from '@/leaderboard/client';
-import { diffRows, type DiffRow, type Puzzle } from '@/puzzle/puzzle';
+import { diffRows, prFiles, spot, type DiffRow, type Puzzle } from '@/puzzle/puzzle';
 import { recordGame, updateSettings } from '@/storage/save';
 import { updateSave, useSave } from '@/storage/useSave';
 import { Button, Eyebrow, Stamp, TrySquares } from './bits';
@@ -69,7 +69,8 @@ const longDate = (date: string) =>
     .replace(',', '');
 
 function ClosedCase({ puzzle, kind, bestMs, onOpen }: { puzzle: Puzzle; kind: Kind; bestMs?: number; onOpen: () => void }) {
-  const rows = diffRows(puzzle.before, puzzle.after);
+  const files = prFiles(puzzle);
+  const rows = files.flatMap(f => diffRows(f.before, f.after));
   const added = rows.filter(r => r.kind === 'add').length;
   return (
     <main className="mx-auto w-full max-w-[960px] px-4 py-5">
@@ -93,7 +94,7 @@ function ClosedCase({ puzzle, kind, bestMs, onOpen }: { puzzle: Puzzle; kind: Ki
       <section className="relative overflow-hidden rounded-lg border border-line bg-surface">
         <header className="flex justify-between border-b border-line bg-surface-sunk px-4 py-2.5 font-mono text-[13px]">
           <span>
-            1 file · {added} changed lines
+            {files.length} file{files.length === 1 ? '' : 's'} · {added} changed lines
           </span>
           <span className="font-sans text-sm text-ink-muted max-md:hidden">Hidden until you open the case.</span>
         </header>
@@ -145,43 +146,57 @@ function ClosedCase({ puzzle, kind, bestMs, onOpen }: { puzzle: Puzzle; kind: Ki
 }
 
 type PlayProps = { puzzle: Puzzle; kind: Kind; game: Game; setGame: (game: Game) => void };
+type Spot = { file?: string; line: number };
+const isAt = (s: Spot | null | undefined, file: string | undefined, line: number) => !!s && s.file === file && s.line === line;
 
 function Play({ puzzle, kind, game, setGame }: PlayProps) {
-  const [line, setLine] = useState<number | null>(null);
+  const [picked, setPicked] = useState<Spot | null>(null);
   const [reason, setReason] = useState<Reason | null>(null);
   const now = useNow();
   const desktop = useIsDesktop();
   const { settings } = useSave();
   const layout = desktop ? settings.layout : 'inline';
-  const rows = diffRows(puzzle.before, puzzle.after);
-  const tried = new Map(game.tries.map(t => [t.line, t]));
+  const files = prFiles(puzzle);
+  // In a multi-file PR every label names its file, so the label never gives away which file holds the bug.
+  const label = (file: string | undefined, line: number) => spot(files.length > 1 ? (file ?? puzzle.file) : undefined, line);
   const lastTry = game.tries.at(-1);
-  const wrongShown = line === null && lastTry && !lastTry.hit ? lastTry : undefined;
+  const wrongShown = picked === null && lastTry && !lastTry.hit ? lastTry : undefined;
 
-  const pick = (newNo: number) => {
-    setLine(newNo === line ? null : newNo);
+  const pick = (file: string | undefined, newNo: number) => {
+    setPicked(isAt(picked, file, newNo) ? null : { ...(file && { file }), line: newNo });
     setReason(null);
   };
   const accuse = () => {
-    if (line === null || !reason) return;
-    const next = guess(game, puzzle.answer, { line, reason }, Date.now());
+    if (!picked || !reason) return;
+    const next = guess(game, puzzle.answer, { ...picked, reason }, Date.now());
     if (kind === 'daily' && next.status !== 'playing') reportResult(puzzle.date, next);
     track(...accuseEvents(puzzle, kind, game, next));
     setGame(next);
-    setLine(null);
+    setPicked(null);
     setReason(null);
   };
 
-  const picker = line !== null && (
-    <ChargePicker line={line} reason={reason} setReason={setReason} onAccuse={accuse} onClose={() => setLine(null)} floating={layout === 'inline'} />
+  const picker = picked && (
+    <ChargePicker
+      label={label(picked.file, picked.line)}
+      reason={reason}
+      setReason={setReason}
+      onAccuse={accuse}
+      onClose={() => setPicked(null)}
+      floating={layout === 'inline'}
+    />
   );
 
-  const extras = (row: DiffRow): RowExtras => {
-    if (row.kind === 'del') return {};
-    const t = tried.get(row.newNo);
-    if (t) return { mark: 'wrong', overlay: wrongShown?.line === row.newNo && <WrongPopover line={row.newNo} /> };
-    return { mark: row.newNo === line ? 'selected' : undefined, onClick: () => pick(row.newNo), overlay: row.newNo === line && layout === 'inline' && picker };
-  };
+  // `file` is undefined for the main file, the same as in a guess.
+  const extras =
+    (file: string | undefined) =>
+    (row: DiffRow): RowExtras => {
+      if (row.kind === 'del') return {};
+      if (game.tries.some(t => isAt(t, file, row.newNo)))
+        return { mark: 'wrong', overlay: isAt(wrongShown, file, row.newNo) && <WrongPopover label={label(file, row.newNo)} /> };
+      const here = isAt(picked, file, row.newNo);
+      return { mark: here ? 'selected' : undefined, onClick: () => pick(file, row.newNo), overlay: here && layout === 'inline' && picker };
+    };
 
   const triesLeft = MAX_TRIES - game.tries.length;
   const leadsLeft = MAX_LEADS - game.leadsUsed;
@@ -218,14 +233,18 @@ function Play({ puzzle, kind, game, setGame }: PlayProps) {
       ))}
     </div>
   );
+  const note = wrongShown ? 'The culprit is still out there. Tap another line.' : 'One line is the culprit. Tap the line a good reviewer would flag.';
   const diff = (
-    <DiffCard
-      file={puzzle.file}
-      rows={rows}
-      note={wrongShown ? 'The culprit is still out there. Tap another line.' : 'One line is the culprit. Tap the line a good reviewer would flag.'}
-    >
-      <DiffView rows={rows} extras={extras} />
-    </DiffCard>
+    <div className="min-w-0 space-y-4">
+      {files.map((f, i) => {
+        const rows = diffRows(f.before, f.after);
+        return (
+          <DiffCard key={f.file} file={f.file} rows={rows} note={i === 0 && note}>
+            <DiffView rows={rows} extras={extras(f.main ? undefined : f.file)} />
+          </DiffCard>
+        );
+      })}
+    </div>
   );
   const brief = (
     <>
@@ -297,7 +316,7 @@ function LayoutToggle() {
 }
 
 type PickerProps = {
-  line: number;
+  label: string;
   reason: Reason | null;
   setReason: (reason: Reason) => void;
   onAccuse: () => void;
@@ -305,7 +324,7 @@ type PickerProps = {
   floating: boolean;
 };
 
-function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: PickerProps) {
+function ChargePicker({ label, reason, setReason, onAccuse, onClose, floating }: PickerProps) {
   // The button stays tappable without a charge, so a tap says what is missing instead of doing nothing.
   const [needsCharge, setNeedsCharge] = useState(false);
   const where = floating
@@ -324,7 +343,7 @@ function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: 
     >
       <div className="mb-3 flex items-center justify-between gap-2">
         <p className="font-semibold">What&apos;s the charge?</p>
-        <span className="rounded-sm border border-ink bg-accent-soft px-2 py-0.5 font-mono text-xs">exhibit A · line {line}</span>
+        <span className="rounded-sm border border-ink bg-accent-soft px-2 py-0.5 font-mono text-xs">exhibit A · {label}</span>
       </div>
       <div className={`grid gap-2 ${floating ? 'max-md:grid-cols-2' : ''}`}>
         {REASONS.map((r, i) => (
@@ -346,7 +365,7 @@ function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: 
         ))}
       </div>
       <Button tone={reason ? 'primary' : 'secondary'} className="mt-3 w-full" onClick={() => (reason ? onAccuse() : setNeedsCharge(true))}>
-        Accuse line {line}
+        Accuse {label}
       </Button>
       {needsCharge && !reason && (
         <p role="alert" className="mt-2 text-center text-sm font-semibold text-remove">
@@ -357,14 +376,14 @@ function ChargePicker({ line, reason, setReason, onAccuse, onClose, floating }: 
   );
 }
 
-function WrongPopover({ line }: { line: number }) {
+function WrongPopover({ label }: { label: string }) {
   return (
     <div className="absolute right-4 top-full z-10 mt-1 w-[300px] rounded-lg border border-remove bg-surface p-3 font-sans shadow-[0_4px_0_var(--color-remove)] max-md:left-4 max-md:w-auto">
       <div className="flex items-center justify-between gap-2">
         <p className="font-semibold">Wrong suspect.</p>
-        <span className="rounded-sm bg-remove-soft px-2 py-0.5 font-mono text-xs text-remove">line {line}</span>
+        <span className="rounded-sm bg-remove-soft px-2 py-0.5 font-mono text-xs text-remove">{label}</span>
       </div>
-      <p className="mt-1 text-sm text-ink-muted">Line {line} is clean.</p>
+      <p className="mt-1 text-sm text-ink-muted">Nothing wrong on {label}.</p>
     </div>
   );
 }

@@ -7,7 +7,7 @@ import { Suspense, use, useState } from 'react';
 import { elapsedMs, formatTime, leadCostMs, shareText, type Game } from '@/game/game';
 import { msUntilNextCase } from '@/game/record';
 import { fetchPercentile, percentileText } from '@/leaderboard/client';
-import { diffRows, type Puzzle } from '@/puzzle/puzzle';
+import { diffRows, spot, prFiles, type Puzzle } from '@/puzzle/puzzle';
 import { savedStreaks } from '@/storage/save';
 import { useSave } from '@/storage/useSave';
 import { Button, ButtonLink, Code, Eyebrow, Stamp, TrySquares } from './bits';
@@ -23,9 +23,10 @@ import { RichText } from './RichText';
 export function Reveal({ puzzle, kind, game }: { puzzle: Puzzle; kind: Kind; game: Game }) {
   const solved = game.status === 'solved';
   const time = elapsedMs(game, 0);
-  const rows = diffRows(puzzle.before, puzzle.after);
-  const wrong = new Set(game.tries.filter(t => !t.hit).map(t => t.line));
+  const files = prFiles(puzzle);
   const { line, reason } = puzzle.answer;
+  // In a multi-file PR the note names the culprit's file too.
+  const culprit = spot(files.length > 1 ? puzzle.file : undefined, line);
 
   return (
     <main className="mx-auto w-full max-w-[960px] px-4 py-6">
@@ -39,16 +40,26 @@ export function Reveal({ puzzle, kind, game }: { puzzle: Puzzle; kind: Kind; gam
         <Stamp text={solved ? 'Case closed' : 'Unsolved'} tone={solved ? 'add' : 'remove'} />
       </div>
 
-      <DiffCard file={puzzle.file} rows={rows} note={`The culprit was line ${line}.`}>
-        <DiffView
-          rows={rows}
-          extras={row => {
-            if (row.kind === 'del') return {};
-            if (row.newNo === line) return { mark: 'culprit', below: <ReviewerComment line={line} reason={REASON_LABELS[reason]} text={puzzle.comment} /> };
-            return { mark: wrong.has(row.newNo) ? 'wrong' : undefined };
-          }}
-        />
-      </DiffCard>
+      <div className="space-y-4">
+        {files.map(f => {
+          const rows = diffRows(f.before, f.after);
+          const file = f.main ? undefined : f.file;
+          const wrong = new Set(game.tries.filter(t => !t.hit && t.file === file).map(t => t.line));
+          return (
+            <DiffCard key={f.file} file={f.file} rows={rows} note={f.main && `The culprit was ${culprit}.`}>
+              <DiffView
+                rows={rows}
+                extras={row => {
+                  if (row.kind === 'del') return {};
+                  if (f.main && row.newNo === line)
+                    return { mark: 'culprit', below: <ReviewerComment line={line} reason={REASON_LABELS[reason]} text={puzzle.comment} /> };
+                  return { mark: wrong.has(row.newNo) ? 'wrong' : undefined };
+                }}
+              />
+            </DiffCard>
+          );
+        })}
+      </div>
 
       <div className="mt-5 grid items-start gap-5 md:grid-cols-[1fr_330px]">
         <div className="space-y-4">
