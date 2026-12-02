@@ -7,6 +7,8 @@ import { prove, type TestRunner } from '../proof/prove';
 import { RUNNERS } from '../proof/runners';
 import { KINDS } from './kinds';
 
+const OtherFileSchema = z.object({ file: z.string(), before: z.string(), after: z.string() });
+
 export const DraftSchema = z.object({
   title: z.string(),
   description: z.string(),
@@ -14,6 +16,7 @@ export const DraftSchema = z.object({
   before: z.string(),
   after: z.string(),
   fixed: z.string(),
+  otherFiles: z.array(OtherFileSchema).optional(),
   test: z.string(),
   answer: z.object({ line: z.number().int(), reason: z.enum(REASONS) }),
   comment: z.string(),
@@ -40,17 +43,36 @@ const HOW_HARD: Record<Difficulty, string> = {
 
 const bugKind = (difficulty: Difficulty, number: number) => KINDS[difficulty][(number - 1) % KINDS[difficulty].length];
 
+// Hard days are multi-file: the bug only shows when the files are read together.
+const multiFile = (difficulty: Difficulty) => difficulty === 'hard';
+
 function prompt({ language, number }: Meta, difficulty: Difficulty, problems: string[], recent: Recent[]): string {
   const { label } = LANGUAGES[language];
   const runner = RUNNERS[language];
+  const kind = bugKind(difficulty, number);
+  const shape = multiFile(difficulty)
+    ? [
+        `Write a small ${label} pull request for a code review puzzle. The PR touches 2 or 3 files, like an API module and the code that calls it, and adds one real bug, ${HOW_HARD[difficulty]}, in how those files fit together: ${kind}. The bug only shows when you read the files together.`,
+        'Return JSON with these fields:',
+        '- title, description: the PR as its author would write it. Do not hint at the bug.',
+        '- file: the path of the file that holds the buggy line, like web/profile.ts.',
+        '- before: that file before the PR. after: that file after the PR, with the bug.',
+        '- fixed: `after` with only the buggy line changed so the bug is gone.',
+        '- otherFiles: the other 1 or 2 files the PR touches, each { file, before, after }. Use short relative paths like api/users.ts, and import between the files with relative imports. before is "" for a new file. All files together are at most 120 lines.',
+        `- test: one test that fails on \`after\` and passes on \`fixed\`. In it, import { expect, test } from 'vitest' and import the code by its path, like './web/profile'.`,
+      ]
+    : [
+        `Write a small ${label} pull request for a code review puzzle. The PR adds one real bug, ${HOW_HARD[difficulty]}: ${kind}.`,
+        'Return JSON with these fields:',
+        '- title, description: the PR as its author would write it. Do not hint at the bug.',
+        '- file: a plausible file path.',
+        '- before: the file before the PR. after: the file after the PR, 20 to 60 lines, with the bug.',
+        '- fixed: `after` with only the buggy line changed so the bug is gone.',
+        '- otherFiles: an empty list.',
+        `- test: one test that fails on \`after\` and passes on \`fixed\`. In it, ${runner.importHint}.`,
+      ];
   return [
-    `Write a small ${label} pull request for a code review puzzle. The PR adds one real bug, ${HOW_HARD[difficulty]}: ${bugKind(difficulty, number)}.`,
-    'Return JSON with these fields:',
-    '- title, description: the PR as its author would write it. Do not hint at the bug.',
-    '- file: a plausible file path.',
-    '- before: the file before the PR. after: the file after the PR, 20 to 60 lines, with the bug.',
-    '- fixed: `after` with only the buggy line changed so the bug is gone.',
-    `- test: one test that fails on \`after\` and passes on \`fixed\`. In it, ${runner.importHint}.`,
+    ...shape,
     '- answer.line: the 1-based line number in `after` with the bug. It must be a line the PR added or changed.',
     `- answer.reason: one of ${REASONS.join(', ')}.`,
     '- comment: the review comment a good reviewer leaves on that line, short and kind.',
@@ -79,8 +101,10 @@ export async function makePuzzle(
       problems = parsed.error.issues.map(issue => `${issue.path.join('.')}: ${issue.message}`);
       continue;
     }
-    const puzzle = { ...parsed.data, ...meta, difficulty };
+    const { otherFiles = [], ...rest } = parsed.data;
+    const puzzle = { ...rest, ...(multiFile(difficulty) && otherFiles.length && { otherFiles }), ...meta, difficulty };
     problems = puzzleProblems(puzzle);
+    if (multiFile(difficulty) && !otherFiles.length) problems.push('a hard case touches 2 or 3 files. Add the other files in otherFiles');
     if (recent.some(r => sameTitle(r.title, puzzle.title))) problems.push(`title "${puzzle.title}" repeats a recent case. Pick a new topic`);
     if (problems.length) continue;
     const proof = await prove(puzzle, run, signal);
