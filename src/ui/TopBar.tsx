@@ -2,17 +2,19 @@
 
 import Link from 'next/link';
 import { useState } from 'react';
+import { useAccount } from '@/account/client';
 import type { Difficulty } from '@/game/game';
 import { savedStreaks, updateSettings } from '@/storage/save';
 import { updateSave, useSave } from '@/storage/useSave';
 import { REPO_URL } from '@/links';
+import { AccountModal } from './AccountModal';
 import { Logo } from './bits';
 import { useHydrated } from './hooks';
 import { Icon } from './icons';
 import { HowToPlay, SettingsModal, StatsModal } from './modals';
 
 export type TodayMeta = { number: number; date: string; difficulty: Difficulty };
-type Open = 'how' | 'stats' | 'settings' | null;
+type Open = 'how' | 'stats' | 'settings' | 'account' | null;
 
 const BARS: Record<Difficulty, number> = { easy: 2, medium: 3, hard: 5 };
 const weekday = (date: string) => new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', { weekday: 'short', timeZone: 'UTC' });
@@ -22,6 +24,7 @@ const navItem = (active: boolean) =>
 
 export function TopBar({ today, active, autoHowTo }: { today: TodayMeta | null; active?: 'leaderboard' | 'archive'; autoHowTo?: boolean }) {
   const save = useSave();
+  const account = useAccount();
   const hydrated = useHydrated();
   const [open, setOpen] = useState<Open>(null);
   const shown = open ?? (autoHowTo && hydrated && !save.settings.seenHowTo ? 'how' : null);
@@ -80,6 +83,7 @@ export function TopBar({ today, active, autoHowTo }: { today: TodayMeta | null; 
             <span className="max-lg:hidden">Archive</span>
           </Link>
           {button('settings', 'sliders', 'Settings')}
+          {button('account', 'user', account.status === 'in' ? account.username : 'Log in')}
           <a href={REPO_URL} target="_blank" rel="noopener noreferrer" className={navItem(false)} aria-label="lgtm on GitHub (opens in a new tab)">
             <Icon name="github" />
           </a>
@@ -88,6 +92,7 @@ export function TopBar({ today, active, autoHowTo }: { today: TodayMeta | null; 
       {shown === 'how' && <HowToPlay onClose={close} />}
       {shown === 'stats' && <StatsModal onClose={close} />}
       {shown === 'settings' && <SettingsModal onClose={close} />}
+      {shown === 'account' && <AccountModal onClose={close} />}
     </>
   );
 }

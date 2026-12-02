@@ -45,6 +45,8 @@ Deployed server logs go to PostHog Logs (service `lgtm`, OTLP through `@vercel/o
 |---|---|---|
 | `case opened`, `result recorded`, `stats read` | info, debug | `src/app/api/cases/` |
 | `open rejected`, `result rejected` | warn | `src/app/api/cases/` (status and error attributes say why) |
+| `account created`, `logged in`, `progress synced` | info, debug | `src/app/api/account/` |
+| `sign up rejected`, `log in rejected` | warn | `src/app/api/account/` (status attribute says why, never the password) |
 | `drafting puzzle`, `draft rejected`, `puzzle proven` | info, warn | `scripts/make-puzzle/` |
 | `daily puzzle failed`, `regenerate failed`, `make-puzzle failed` | error | daily job, dev regenerate, CLI |
 | `proof ran in sandbox` | info | `scripts/proof/sandbox.ts`: sandbox name, snapshot, exitCode, ms, and the last 2 KB of the test output |

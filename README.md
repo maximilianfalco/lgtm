@@ -10,9 +10,9 @@ A daily code review puzzle. Every day there is one small TypeScript pull request
 
 - You get 3 accusations. The right line solves the case. The right charge (bug, security, perf or breaks a caller) is a bonus.
 - Stuck? Take a lead. There are 2, and they add 10 and 20 seconds to your time.
-- The clock starts when you open the case. Your time goes on a percentile leaderboard once 10 people have solved it.
+- The clock starts when you open the case. Your time goes on today's leaderboard, plus a percentile once 10 people have solved it.
 - Cases get harder through the week. A new one opens at midnight UTC.
-- No sign up. Your streaks live in your browser.
+- No sign up needed. Your streaks live in your browser, or log in with a username and password (no email) to sync them across devices and show your name on the leaderboard.
 
 ## Run it locally
 

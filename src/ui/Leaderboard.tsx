@@ -2,10 +2,11 @@
 
 import { Suspense, use } from 'react';
 import { elapsedMs, formatTime, leadCostMs } from '@/game/game';
-import { MIN_SOLVERS, fetchPercentile, type Bucket } from '@/leaderboard/client';
+import { MIN_SOLVERS, fetchPercentile, type Bucket, type Standing } from '@/leaderboard/client';
 import { useSave } from '@/storage/useSave';
 import { ButtonLink, Eyebrow, Stamp } from './bits';
 import { useHydrated } from './hooks';
+import { Standings } from './Standings';
 import type { TodayMeta } from './TopBar';
 
 const skeleton = <div className="h-[334px] rounded-lg border border-line bg-surface" />;
@@ -49,11 +50,11 @@ const Stat = ({ label, value }: { label: string; value: string }) => (
 
 const privacyNote = (
   <p className="mt-4 px-2 text-sm text-ink-muted">
-    No names. Times are sent without one when a daily case ends. Only the first attempt counts, and archive replays never do.
+    Logged in players show their username. Everyone else shows as an anonymous animal. Only the first attempt counts, and archive replays never do.
   </p>
 );
 
-function TooEarly({ solvers, myTime }: { solvers: number; myTime: string }) {
+function TooEarly({ solvers, myTime, standings }: { solvers: number; myTime: string; standings: Standing[] }) {
   return (
     <>
       <section className="grid overflow-hidden rounded-lg border border-line bg-surface md:grid-cols-[300px_1fr]">
@@ -87,6 +88,7 @@ function TooEarly({ solvers, myTime }: { solvers: number; myTime: string }) {
           </div>
         </div>
       </section>
+      <Standings rows={standings} />
       {privacyNote}
     </>
   );
@@ -107,7 +109,7 @@ function Board({ date }: { date: string }) {
   }
   if (result.status === 'too-few') {
     const played = game?.status === 'solved' || game?.status === 'missed';
-    return <TooEarly solvers={result.solvers} myTime={played ? formatTime(elapsedMs(game, 0)) : '-'} />;
+    return <TooEarly solvers={result.solvers} myTime={played ? formatTime(elapsedMs(game, 0)) : '-'} standings={result.standings} />;
   }
 
   const top = Math.max(...result.buckets.map(b => b.count));
@@ -189,6 +191,7 @@ function Board({ date }: { date: string }) {
           </div>
         ))}
       </dl>
+      <Standings rows={result.standings} />
       {privacyNote}
     </>
   );
