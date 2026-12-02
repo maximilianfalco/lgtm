@@ -1,5 +1,4 @@
 export const MIN_SOLVERS = 10;
-// The result error for a token the server already has. Shared, since the client marks only this one as sent.
 export const ALREADY_SENT = 'already sent';
 export const BUCKET_MS = 30_000;
 

@@ -7,6 +7,8 @@ import { signToken, verifyToken, type Claims } from './token';
 
 // A case left open longer than this can't post a time.
 const MAX_OPEN_MS = 6 * 3_600_000;
+// A sync can carry any number of tokens. Only this many are claimed per request, so it can't flood the db.
+export const MAX_CLAIMS = 40;
 
 type Deps = { store: TimesStore; secret: string; now: number; player?: Player };
 export type Stats = Board & { standings: Standing[] };
@@ -60,9 +62,6 @@ export async function caseStats(date: string, token: string | null, deps: Deps):
   const mineId = claims?.date === date ? claims.id : undefined;
   return { ...board(Object.values(entries), mineId ? entries[mineId] : undefined), standings: standings(entries, mineId) };
 }
-
-// A sync can carry any number of tokens. Only this many are claimed per request, so it can't flood the db.
-export const MAX_CLAIMS = 40;
 
 /** Names the anonymous times behind these tokens after the player. Returns, per day, which of these tokens the player owns. */
 export async function claimTimes(player: Player, tokens: string[], deps: Deps): Promise<Record<string, string>> {
