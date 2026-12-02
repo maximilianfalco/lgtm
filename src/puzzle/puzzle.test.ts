@@ -77,3 +77,24 @@ describe('spot', () => {
     expect(spot('web/views/profile.ts', 3)).toBe('profile.ts line 3');
   });
 });
+
+describe('puzzleProblems for a multi-file pr', () => {
+  const other = (file: string, after = 'export const x = 1;\n') => ({ file, before: '', after });
+
+  test('has 2 or 3 files in all', () => {
+    const four = [other('a.ts'), other('b.ts'), other('c.ts')];
+    expect(puzzleProblems({ ...puzzle, otherFiles: four })).toContain('a multi-file pr has 2 or 3 files, this one has 4');
+    expect(puzzleProblems({ ...puzzle, otherFiles: [other('a.ts'), other('b.ts')] })).toEqual([]);
+  });
+
+  test('fits in 120 lines across its files', () => {
+    const long = other('big.ts', 'export const x = 1;\n'.repeat(120));
+    expect(puzzleProblems({ ...puzzle, otherFiles: [long] })).toContain('a multi-file pr is at most 120 lines, this one is 124');
+  });
+
+  test('keeps every path relative, inside the pr, used once and clear of the test files', () => {
+    for (const bad of ['/etc/x.ts', '../x.ts', 'a/../../x.ts', 'code.test.ts', 'vitest.config.mjs', puzzle.file]) {
+      expect(puzzleProblems({ ...puzzle, otherFiles: [other(bad)] })).toContain(`bad file path: ${bad}`);
+    }
+  });
+});

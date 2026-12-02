@@ -46,8 +46,28 @@ export function diffRows(before: string, after: string): DiffRow[] {
   return rows;
 }
 
-export function puzzleProblems(p: Omit<Puzzle, 'proof'>): string[] {
+const MAX_FILES = 3;
+const MAX_PR_LINES = 120;
+// The proof writes these itself. A segment can't start with a dot, so no "..", and no leading slash.
+const PROOF_FILES = new Set(['code.ts', 'code.test.ts', 'vitest.config.mjs']);
+const safePath = (path: string) => /^[\w-][\w.-]*(\/[\w-][\w.-]*)*$/.test(path) && !PROOF_FILES.has(path);
+
+function multiFileProblems(p: Omit<Puzzle, 'proof'>): string[] {
+  const files = prFiles(p);
   const problems: string[] = [];
+  if (files.length < 2 || files.length > MAX_FILES) problems.push(`a multi-file pr has 2 or ${MAX_FILES} files, this one has ${files.length}`);
+  const lines = files.reduce((n, f) => n + f.after.replace(/\n$/, '').split('\n').length, 0);
+  if (lines > MAX_PR_LINES) problems.push(`a multi-file pr is at most ${MAX_PR_LINES} lines, this one is ${lines}`);
+  const seen = new Set<string>();
+  for (const { file } of files) {
+    if (!safePath(file) || seen.has(file)) problems.push(`bad file path: ${file}`);
+    seen.add(file);
+  }
+  return problems;
+}
+
+export function puzzleProblems(p: Omit<Puzzle, 'proof'>): string[] {
+  const problems: string[] = p.otherFiles ? multiFileProblems(p) : [];
   const { line } = p.answer;
   if (!diffRows(p.before, p.after).some(r => r.kind === 'add' && r.newNo === line)) {
     problems.push(`answer line ${line} is not an added line`);

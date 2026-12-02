@@ -35,6 +35,32 @@ describe.each(combos)('%s', { timeout: 180_000 }, (_name, runner, language, c) =
   });
 });
 
+const multi = {
+  language: 'typescript' as const,
+  file: 'web/profile.ts',
+  after: "import { user } from '../api/users';\nexport const handle = () => (user.user_id ? 'ok' : 'guest');\n",
+  fixed: "import { user } from '../api/users';\nexport const handle = () => (user.userId ? 'ok' : 'guest');\n",
+  otherFiles: [{ file: 'api/users.ts', before: '', after: 'export const user: Record<string, unknown> = { userId: 1 };\n' }],
+  test: "import { expect, test } from 'vitest';\nimport { handle } from './web/profile';\ntest('reads the id', () => expect(handle()).toBe('ok'));\n",
+};
+
+describe('a multi-file pr', { timeout: 180_000 }, () => {
+  test('proves with every file at its own path, so imports across files work', async () => {
+    expect(await prove(multi, localRunner)).toEqual({ ok: true, failure: expect.stringContaining("expected 'guest' to be 'ok'") });
+  });
+
+  test('hands the runner every file at its path, with the main file buggy first', async () => {
+    const jobs: TestJob[] = [];
+    const runner: TestRunner = async job => {
+      jobs.push(job);
+      return jobs.length === 1 ? { pass: false, output: 'AssertionError: x' } : { pass: true };
+    };
+    await prove(multi, runner);
+    expect(Object.keys(jobs[0].files).sort()).toEqual(['api/users.ts', 'code.test.ts', 'vitest.config.mjs', 'web/profile.ts']);
+    expect(jobs.map(j => j.files['web/profile.ts'])).toEqual([multi.after, multi.fixed]);
+  });
+});
+
 describe('prove with a given runner', () => {
   test('hands the runner the code, the test and the config, buggy code first', async () => {
     const jobs: TestJob[] = [];
