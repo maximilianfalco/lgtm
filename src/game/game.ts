@@ -7,7 +7,8 @@ export const REASONS = ['bug', 'security', 'perf', 'breaks-other'] as const;
 export type Reason = (typeof REASONS)[number];
 export type Difficulty = 'easy' | 'medium' | 'hard';
 
-export type Guess = { line: number; reason: Reason };
+// `file` is set only for a line in one of the PR's other files. The bug is always in the main file, so such a guess misses.
+export type Guess = { file?: string; line: number; reason: Reason };
 export type Try = Guess & { hit: boolean; reasonRight?: boolean };
 // Times are epoch ms. The clock starts when the player opens the case and stops when it is solved or missed.
 export type Game = {
@@ -23,10 +24,11 @@ export const newGame = (): Game => ({ tries: [], status: 'unopened', leadsUsed: 
 export const openCase = (game: Game, now: number): Game =>
   game.status === 'unopened' ? { ...game, status: 'playing', openedAt: now } : game;
 
-export function guess(game: Game, answer: Guess, { line, reason }: Guess, now: number): Game {
-  if (game.status !== 'playing' || game.tries.some(t => t.line === line)) return game;
-  const hit = line === answer.line;
-  const tries = [...game.tries, hit ? { line, reason, hit, reasonRight: reason === answer.reason } : { line, reason, hit }];
+export function guess(game: Game, answer: Guess, { file, line, reason }: Guess, now: number): Game {
+  if (game.status !== 'playing' || game.tries.some(t => t.file === file && t.line === line)) return game;
+  const hit = file === undefined && line === answer.line;
+  const at = { ...(file && { file }), line, reason };
+  const tries = [...game.tries, hit ? { ...at, hit, reasonRight: reason === answer.reason } : { ...at, hit }];
   const status = hit ? 'solved' : tries.length >= MAX_TRIES ? 'missed' : 'playing';
   return { ...game, tries, status, ...(status !== 'playing' && { closedAt: now }) };
 }

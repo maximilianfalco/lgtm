@@ -32,6 +32,19 @@ describe('guess', () => {
     expect(game.status).toBe('playing');
   });
 
+  test("a line in one of the pr's other files is a miss, even on the answer's line number", () => {
+    const game = guess(opened(), answer, { file: 'web/profile.ts', line: 14, reason: 'bug' }, 10);
+    expect(game.tries).toEqual([{ file: 'web/profile.ts', line: 14, reason: 'bug', hit: false }]);
+    expect(game.status).toBe('playing');
+  });
+
+  test('the same line number in two files is two tries, the same line twice is one', () => {
+    let game = guess(opened(), answer, { file: 'web/profile.ts', line: 3, reason: 'bug' }, 10);
+    game = guess(game, answer, { line: 3, reason: 'bug' }, 11);
+    game = guess(game, answer, { file: 'web/profile.ts', line: 3, reason: 'perf' }, 12);
+    expect(game.tries.map(t => t.file ?? 'main')).toEqual(['web/profile.ts', 'main']);
+  });
+
   test('the right line solves it, even with the wrong reason', () => {
     const game = guess(opened(), answer, { line: 14, reason: 'perf' }, 10);
     expect(game.status).toBe('solved');
