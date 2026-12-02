@@ -18,12 +18,20 @@ const draft: Draft = {
   leads: ['Read the PR title, then read the return.', 'What should bonus(5) be?'],
 };
 const yesterday = { date: '2026-12-01', number: 44, title: 'Add pagination helper' } as Puzzle;
+const makePuzzle_ = (drafter: (prompt: string) => Promise<Draft>, puzzles: Puzzle[]) => makeAndSave('2026-12-02', { store: new MemoryPuzzles(puzzles), drafter });
 
 describe('makeAndSave', { timeout: 60_000 }, () => {
   test('saves the proven puzzle in the store, numbered after the last one', async () => {
     const store = new MemoryPuzzles([yesterday]);
     await makeAndSave('2026-12-02', { store, drafter: async () => draft });
     expect(await store.forDate('2026-12-02')).toMatchObject({ number: 45, title: 'Double the score bonus' });
+  });
+
+  test('tells the model the buggy line of recent cases from the store', async () => {
+    const lastWeek = { ...yesterday, date: '2026-11-25', number: 38, title: 'Clamp the volume', after: 'const a = 1;\nif (v > max) v = max;\n', answer: { line: 2, reason: 'bug' } } as Puzzle;
+    const drafter = vi.fn(async (_prompt: string) => draft);
+    await makePuzzle_(drafter, [yesterday, lastWeek]);
+    expect(drafter.mock.calls[0][0]).toContain('- Clamp the volume, bug line: `if (v > max) v = max;`');
   });
 
   test('tells the model the recent titles from the store', async () => {
