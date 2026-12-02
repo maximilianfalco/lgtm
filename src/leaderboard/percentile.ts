@@ -1,4 +1,5 @@
 export const MIN_SOLVERS = 10;
+export const ALREADY_SENT = 'already sent';
 export const BUCKET_MS = 30_000;
 
 export type Entry = { timeMs: number; tries: number; solved: boolean };
