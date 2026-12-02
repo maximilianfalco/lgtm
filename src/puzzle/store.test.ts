@@ -37,6 +37,18 @@ describe.each(stores)('%s', (_name, makeStore) => {
     expect(await store.forDate(day(1))).toEqual(puzzle);
   });
 
+  test('keeps the other files of a multi-file case, in order', async () => {
+    const store = makeStore();
+    const otherFiles = [
+      { file: 'api/users.ts', before: 'export const a = 1;\n', after: 'export const user = { userId: 1 };\n' },
+      { file: 'web/profile.ts', before: '', after: "import { user } from '../api/users';\n" },
+    ];
+    const puzzle = { ...make(day(10), base + 10), otherFiles };
+    await store.save(puzzle);
+    expect(await store.forDate(day(10))).toEqual(puzzle);
+    expect((await store.forNumber(base + 10))?.otherFiles).toEqual(otherFiles);
+  });
+
   test('has nothing for a day without a puzzle', async () => {
     expect(await makeStore().forDate('2099-12-31')).toBeUndefined();
   });
