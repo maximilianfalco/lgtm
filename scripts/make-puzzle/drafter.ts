@@ -6,7 +6,11 @@ import { DraftSchema, type Drafter } from './make';
 export const DEFAULT_MODEL = 'gpt-6.1-terra';
 
 // OpenAI strict schemas reject tuples. makePuzzle still checks for exactly 2 leads and sends a miss back.
-const ModelDraftSchema = DraftSchema.extend({ leads: z.array(z.string()) });
+// Strict schemas also reject optional fields, so the model always sends otherFiles, empty for a one-file PR.
+const ModelDraftSchema = DraftSchema.extend({
+  leads: z.array(z.string()),
+  otherFiles: z.array(z.object({ file: z.string(), before: z.string(), after: z.string() })),
+});
 
 const parse = (text: string | undefined): unknown => {
   try {

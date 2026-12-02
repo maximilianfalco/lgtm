@@ -80,6 +80,26 @@ describe('makePuzzle', { timeout: 60_000 }, () => {
     expect(kinds.size).toBe(5);
   });
 
+  test('a hard day asks for a 2 or 3 file pr with the bug in how the files fit together', async () => {
+    const { draft, prompts } = drafter(good);
+    await makePuzzle({ ...meta, date: '2026-11-27' }, draft).catch(() => {});
+    expect(prompts[0]).toContain('2 or 3 files');
+    expect(prompts[0]).toContain('how those files fit together');
+  });
+
+  test('a hard draft with only one file is sent back', async () => {
+    const { draft, prompts } = drafter({ ...good, otherFiles: [] }, { ...good, otherFiles: [] }, { ...good, otherFiles: [] });
+    await expect(makePuzzle({ ...meta, date: '2026-11-27' }, draft)).rejects.toThrow('a hard case touches 2 or 3 files');
+    expect(prompts).toHaveLength(3);
+  });
+
+  test('other days ask for one file and drop any other files a draft sends', async () => {
+    const { draft, prompts } = drafter({ ...good, otherFiles: [{ file: 'extra.ts', before: '', after: 'export const x = 1;\n' }] });
+    const puzzle = await makePuzzle(meta, draft);
+    expect(prompts[0]).toContain('- otherFiles: an empty list.');
+    expect(puzzle).not.toHaveProperty('otherFiles');
+  });
+
   test('a draft that repeats a recent title is sent back', async () => {
     const { draft, prompts } = drafter({ ...good, title: 'add PAGINATION helper ' }, good);
     await makePuzzle(meta, draft, { recent: [{ title: 'Add pagination helper' }] });
