@@ -52,10 +52,8 @@ function days(raw: Record<string, unknown>): ByDate {
 /** A save read back from storage or the server, or null when it is not one. Broken games, tokens and settings are dropped. */
 export function parseSave(raw: unknown): Save | null {
   if (!isRecord(raw) || raw.version !== VERSION) return null;
-  // A field that is missing is empty (saves from before tokens have no `ranked`). One of the wrong type is not a save.
   const [daily, replays, ranked] = [raw.daily, raw.replays, raw.ranked].map(v => (v === undefined ? {} : isRecord(v) ? v : null));
   if (!daily || !replays || !ranked) return null;
-  // Settings merge one level down, so a save from before a setting existed still gets its default.
   const empty = emptySave();
   const settings = Object.entries(isRecord(raw.settings) ? raw.settings : {}).filter(
     ([key, value]) => key in empty.settings && typeof value === typeof empty.settings[key as keyof Settings],
@@ -130,8 +128,11 @@ export function forgetDay(save: Save, date: string): Save {
 
 const STAGE = { unopened: 0, playing: 1, solved: 2, missed: 2 };
 
-// A finished game beats an unfinished one. Two finished games keep the account's, since it came first.
-// Two unfinished ones keep the most tries and the most leads, so a lead's time cost can't be dropped.
+/**
+ * Picks which copy of one game to keep when a device save joins an account save.
+ * A finished game beats an unfinished one. Two finished games keep the account's, since it came first.
+ * Two unfinished ones keep the most tries and the most leads, so a lead's time cost can't be dropped.
+ */
 function furtherGame(device: Game, account: Game): Game {
   const diff = STAGE[device.status] - STAGE[account.status];
   if (diff) return diff > 0 ? device : account;

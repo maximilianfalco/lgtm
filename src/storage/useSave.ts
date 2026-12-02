@@ -7,7 +7,6 @@ const listeners = new Set<() => void>();
 const SERVER_SAVE = emptySave();
 // Kept in memory too, so the game still works when the browser blocks storage.
 let current: Save | undefined;
-// The stored text `current` was read from, so a read only parses again when another tab wrote.
 let seen: string | null = null;
 
 const noStorage = { getItem: () => null, setItem: () => {} };
