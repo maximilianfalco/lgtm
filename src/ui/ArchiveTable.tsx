@@ -1,6 +1,7 @@
 'use client';
 
 import Link from 'next/link';
+import { useRouter, useSearchParams } from 'next/navigation';
 import { useRef, useState } from 'react';
 import { elapsedMs, formatTime, type Difficulty, type Game } from '@/game/game';
 import { LANGUAGES, type LanguageId } from '@/languages';
@@ -8,7 +9,7 @@ import { useSave } from '@/storage/useSave';
 import { Button, ButtonLink, Eyebrow, Stamp, TrySquares } from './bits';
 import { Icon } from './icons';
 import { HowToPlay } from './modals';
-import { pageList, paginate } from './paging';
+import { pageFrom, pageList, pageQuery, paginate } from './paging';
 
 type Case = { number: number; date: string; title: string; difficulty: Difficulty; language: LanguageId };
 type Outcome = 'solved' | 'missed' | 'unopened';
@@ -29,7 +30,12 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
   const save = useSave();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
-  const [pageAsked, setPage] = useState(1);
+  const router = useRouter();
+  const params = useSearchParams();
+  // The page lives in the url, so a reload or a shared link opens the same page and back goes to the last one.
+  const setPage = (page: number, history: 'push' | 'replace' = 'replace') => {
+    if (pageFrom(params.get('page')) !== page) router[history](pageQuery(params.toString(), page), { scroll: false });
+  };
   const [howTo, setHowTo] = useState(false);
   // Today's daily game wins, then a replay of an old case.
   const gameFor = (c: Case) => save.daily[c.date]?.[c.language] ?? save.replays[c.date]?.[c.language];
@@ -38,10 +44,10 @@ export function ArchiveTable({ cases, today }: { cases: Case[]; today: string })
   const shown = cases.filter(
     c => (filter === 'all' || outcome(gameFor(c)) === filter) && `#${c.number} ${c.title}`.toLowerCase().includes(query.toLowerCase()),
   );
-  const { items: rows, page, pages } = paginate(shown, pageAsked, PAGE_SIZE);
+  const { items: rows, page, pages } = paginate(shown, pageFrom(params.get('page')), PAGE_SIZE);
   const tableRef = useRef<HTMLDivElement>(null);
   const goTo = (next: number) => {
-    setPage(next);
+    setPage(next, 'push');
     tableRef.current?.scrollIntoView({ block: 'nearest' });
   };
   const filters: [Filter, string][] = [
