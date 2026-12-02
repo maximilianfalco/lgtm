@@ -62,7 +62,7 @@ lgtm is a free daily code review puzzle for developers. Every day there is one s
 - One new case every day at midnight UTC, the same for everyone.
 - 3 accusations per case. The right line solves it, the right charge is a bonus.
 - 2 optional leads (hints), which add 10 and 20 seconds to your time.
-- Cases get harder from Monday to Friday.
+- Most cases are easy, about one in four is medium and one in four is hard.
 - No sign up needed. Streaks are saved in your browser, or in an optional username and password account that syncs them. Solve times go on a daily leaderboard.
 
 ## Pages

@@ -50,8 +50,8 @@ export function HowToPlay({ onClose }: { onClose: () => void }) {
       </ol>
       <div className="mt-4 flex items-center justify-between gap-4 max-md:flex-col max-md:items-stretch">
         <p className="text-sm text-ink-muted">
-          Two streaks: <b className="font-semibold text-ink">daily</b> (you tried today&apos;s case) and <b className="font-semibold text-ink">win</b> (you solved it). Cases get
-          harder from Monday to Friday.
+          Two streaks: <b className="font-semibold text-ink">daily</b> (you tried today&apos;s case) and <b className="font-semibold text-ink">win</b> (you solved it). Most cases are
+          easy, and about one in four is hard.
         </p>
         <Button tone="primary" className="shrink-0" onClick={onClose}>
           Got it

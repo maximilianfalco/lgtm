@@ -13,7 +13,7 @@ export const readSeedPuzzles = (): Puzzle[] =>
     .reverse()
     .map(name => JSON.parse(readFileSync(join(DIR, name), 'utf8')));
 
-/** Shape checks plus the weekday's difficulty. */
+/** Shape checks plus the difficulty drawn for that day. */
 export function puzzleDayProblems(puzzle: Puzzle): string[] {
   const problems = puzzleProblems(puzzle);
   const day = difficultyFor(puzzle.date);
