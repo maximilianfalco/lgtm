@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { diffRows, puzzleProblems, type Puzzle } from './puzzle';
+import { diffRows, prFiles, puzzleProblems, spot, type Puzzle } from './puzzle';
 
 const before = 'const a = 1;\nconst b = 2;\nexport const sum = a + b;\n';
 const after = 'const a = 1;\nconst b = 3;\nconst c = 4;\nexport const sum = a + b;\n';
@@ -47,5 +47,33 @@ describe('puzzleProblems', () => {
 
   test('the fix must change the answer line', () => {
     expect(puzzleProblems({ ...puzzle, fixed: after })).toEqual(['the fix does not change the answer line']);
+  });
+});
+
+describe('prFiles', () => {
+  test('a one-file pr is just its main file', () => {
+    expect(prFiles(puzzle)).toEqual([{ file: puzzle.file, before, after, main: true }]);
+  });
+
+  test("lists every file sorted by path, so the bug's file is not always first", () => {
+    const otherFiles = [
+      { file: 'api/users.ts', before: '', after: 'export const a = 1;\n' },
+      { file: 'web/profile.ts', before: '', after: 'export const b = 2;\n' },
+    ];
+    expect(prFiles({ ...puzzle, file: 'shared/types.ts', otherFiles }).map(f => [f.file, f.main])).toEqual([
+      ['api/users.ts', false],
+      ['shared/types.ts', true],
+      ['web/profile.ts', false],
+    ]);
+  });
+});
+
+describe('spot', () => {
+  test('a line in the main file is just its number', () => {
+    expect(spot(undefined, 14)).toBe('line 14');
+  });
+
+  test("a line in one of the other files names the file", () => {
+    expect(spot('web/views/profile.ts', 3)).toBe('profile.ts line 3');
   });
 });

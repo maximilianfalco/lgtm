@@ -57,4 +57,15 @@ export function puzzleProblems(p: Omit<Puzzle, 'proof'>): string[] {
   return problems;
 }
 
+export type PrFile = OtherFile & { main: boolean };
+
+/** Every file the PR touches, sorted by path so the bug's file is not always first. `main` marks the one with the bug. */
+export const prFiles = (p: Pick<Puzzle, 'file' | 'before' | 'after' | 'otherFiles'>): PrFile[] =>
+  [{ file: p.file, before: p.before, after: p.after, main: true }, ...(p.otherFiles ?? []).map(f => ({ ...f, main: false }))].sort((a, b) =>
+    a.file.localeCompare(b.file),
+  );
+
+/** How a player sees a line: just its number in the main file, the file name too in one of the others. */
+export const spot = (file: string | undefined, line: number) => (file ? `${file.split('/').at(-1)} line ${line}` : `line ${line}`);
+
 export const todayMeta = (p: Pick<Puzzle, 'number' | 'date' | 'difficulty'> | undefined) => (p ? { number: p.number, date: p.date, difficulty: p.difficulty } : null);
