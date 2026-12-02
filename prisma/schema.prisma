@@ -14,10 +14,48 @@ model Time {
   timeMs    Int      @map("time_ms")
   tries     Int      @db.SmallInt
   solved    Boolean
+  userId    String?  @map("user_id") @db.Uuid
+  user      User?    @relation(fields: [userId], references: [id], onDelete: SetNull)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
 
   @@id([date, tokenId])
+  @@unique([date, userId])
   @@map("times")
+}
+
+/// A player account. Usernames are stored lowercase, so the unique key is case-insensitive.
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  username     String    @unique @db.VarChar(20)
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at") @db.Timestamptz
+  sessions     Session[]
+  times        Time[]
+  progress     Progress?
+
+  @@map("users")
+}
+
+/// A login. `id` is a hash of the cookie token, so a db leak can't log anyone in.
+model Session {
+  id        String   @id
+  userId    String   @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime @map("expires_at") @db.Timestamptz
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// The player's synced save, the same shape as the browser save. `version` goes up on each write, so two syncs can't overwrite each other.
+model Progress {
+  userId    String   @id @map("user_id") @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  save      Json
+  version   Int      @default(1)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@map("progress")
 }
 
 /// One case per UTC day. The make-puzzle job writes it, the pages read it.
